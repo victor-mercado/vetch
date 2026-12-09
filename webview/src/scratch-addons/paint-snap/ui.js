@@ -102,6 +102,12 @@ export function initUI({ addon, msg }) {
     }
   };
 
+  // Show the canvas (hidden until now, see index.css) once its background is set. The dark background goes on as
+  // soon as paper.js is ready, without waiting for the buttons, and is drawn before the canvas shows.
+  applyDarkMode();
+  window.paper?.view?.update();
+  requestAnimationFrame(() => document.body.classList.add("vetch-canvas-ready"));
+
   darkModeButton.addEventListener("click", () => {
     isDarkMode = !isDarkMode;
     if (typeof window !== 'undefined' && window.vscode) {

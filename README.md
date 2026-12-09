@@ -22,10 +22,11 @@ Install it on [Open VSX Registry](https://open-vsx.org/extension/MarbleStack/vet
 * **Skewing:** Hold CTRL while dragging one of the four midpoints of a selection box to skew shapes.
 * **Opacity and HEX Sliders:** Adjust the opacity and HEX values of selected shapes using the color picker.
 * **Dark/Light Canvas Toggle:** Toggle between a light and dark canvas to make editing easier depending on your color schemes.
-* **Snapping:** Switch between freehand mode and snapping mode to easily align shapes.
+* **Snapping:** Switch between freehand mode and snapping mode to easily align shapes, points, and curve handles.
 * **Copy/Pasting Between Editors:** Copy and paste between open Vetch instances to easily transfer graphics.
 * **Transfer between Vetch and Scratch:** Transformation offsets from the origin and preserved between Vetch and Scratch.
 * **Quick Transforms:** Press G, then X or Y and type a distance to move the selection, R and type an angle to rotate it, or S and type a percentage to scale it from its center. Works on shapes and on selected points.
+* **Precise Curves:** Select a curved point to type its Curve Angle and the lengths of its two handles. Hover a length to see which handle it changes.
 * **Keyboard Shortcuts:** Switch tools with V, A, B, E, F, T, L, C, and R, press S to turn snapping on or off, and press P to toggle the selected points between curved and pointed. Hover a tool to see its key.
 * **Shared Settings:** Your tool, colors, sizes, and view carry over between open Vetch editors.
 

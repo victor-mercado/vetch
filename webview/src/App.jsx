@@ -126,6 +126,9 @@ Promise.all([
   }
 });
 disablePasteOffsetSetup(createAdapter(rawStore, "disablePasteOffset")).catch(console.error);
+// The snapping addon shows the canvas once its background is set (see paint-snap/ui.js). In case it can't, the
+// canvas shows anyway after a few seconds.
+setTimeout(() => document.body.classList.add('vetch-canvas-ready'), 3000);
 colorPickerSetup(createAdapter(rawStore, "colorPicker")).catch(console.error);
 opacitySliderSetup(createAdapter(rawStore, "opacitySlider")).catch(console.error);
 

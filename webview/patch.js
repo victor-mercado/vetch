@@ -654,7 +654,10 @@ const ToolSelectComponent = props => {
         [
             `import Modes from '../lib/modes';`,
             `import Modes from '../lib/modes';
-import {canSetLineCap, getSelectedLineCap, setLineCap} from '../helper/point-tools';
+import {
+    canSetLineCap, getSelectedLineCap, setLineCap, getSelectedCurveAngle, setSelectedCurveAngle,
+    getSelectedCurveLengths, setSelectedCurveLength, highlightCurveHandles, refreshCurveHandleHighlight
+} from '../helper/point-tools';
 import {getSelectedCornerRadius, setSelectedCornerRadius} from '../helper/corner-radius';
 import {changeCornerRadius} from '../reducers/corner-radius';`
         ],
@@ -667,8 +670,23 @@ import {changeCornerRadius} from '../reducers/corner-radius';`
             'handlePointPoints',
             'handleKeyDown',
             'handleSetLineCap',
-            'handleChangeCornerRadius'
+            'handleChangeCornerRadius',
+            'handleChangeCurveAngle',
+            'handleChangeCurveLength'
         ]);
+    }
+    handleChangeCurveAngle (angle) {
+        // pSVG: Angle and handle lengths of the selected curved points
+        if (setSelectedCurveAngle(angle)) {
+            this.props.onUpdateImage();
+            this.props.setSelectedItems(this.props.format);
+        }
+    }
+    handleChangeCurveLength (side, length) {
+        if (setSelectedCurveLength(side, length)) {
+            this.props.onUpdateImage();
+            this.props.setSelectedItems(this.props.format);
+        }
     }
     getCornerRadius () {
         switch (this.props.mode) {
@@ -700,6 +718,15 @@ import {changeCornerRadius} from '../reducers/corner-radius';`
     }
     componentWillUnmount () {
         document.removeEventListener('keydown', this.handleKeyDown);
+        highlightCurveHandles(null);
+    }
+    componentDidUpdate (prevProps) {
+        // pSVG: Keep the rings around the handles a hovered length field changes on the selected points
+        if (prevProps.mode !== this.props.mode) {
+            highlightCurveHandles(null);
+        } else if (prevProps.selectedItems !== this.props.selectedItems) {
+            refreshCurveHandleHighlight();
+        }
     }
     handleKeyDown (event) {
         // pSVG: P makes the selected points curved, or pointed if they're all curved already
@@ -725,7 +752,12 @@ import {changeCornerRadius} from '../reducers/corner-radius';`
                 lineCap={this.props.mode === Modes.RESHAPE ? getSelectedLineCap() : null}
                 onSetLineCap={this.handleSetLineCap}
                 cornerRadius={this.getCornerRadius()}
-                onChangeCornerRadius={this.handleChangeCornerRadius}`
+                curveAngle={this.props.mode === Modes.RESHAPE ? getSelectedCurveAngle() : undefined}
+                curveLengths={this.props.mode === Modes.RESHAPE ? getSelectedCurveLengths() : null}
+                onChangeCornerRadius={this.handleChangeCornerRadius}
+                onChangeCurveAngle={this.handleChangeCurveAngle}
+                onChangeCurveLength={this.handleChangeCurveLength}
+                onHighlightCurveHandles={highlightCurveHandles}`
         ],
         [
             `    onUpdateImage: PropTypes.func.isRequired,
@@ -797,32 +829,116 @@ import cornerRadiusIcon from './icons/corner-radius.svg';`
         },
         cornerRadius: {
             defaultMessage: 'Corner Radius',
-            description: 'Label for the input that sets how rounded the corners of shapes are',
+            description: 'Tooltip for the input that sets how rounded the corners of shapes are',
             id: 'paint.modeTools.cornerRadius'
+        },
+        radius: {
+            defaultMessage: 'Radius',
+            description: 'Short label for the input that sets how rounded the corners of shapes are',
+            id: 'paint.modeTools.radius'
+        },
+        curveAngle: {
+            defaultMessage: 'Curve Angle',
+            description: 'Label for the input that sets the direction a curve leaves the selected points in',
+            id: 'paint.modeTools.curveAngle'
+        },
+        curveAngleTitle: {
+            defaultMessage: 'Direction the curve leaves the point in, in degrees (0 is right, 90 is up)',
+            description: 'Tooltip for the curve angle input',
+            id: 'paint.modeTools.curveAngleTitle'
+        },
+        curveLengths: {
+            defaultMessage: 'Curve Lengths',
+            description: 'Label for the inputs that set how far the handles of the selected points reach',
+            id: 'paint.modeTools.curveLengths'
+        },
+        curveLengthIn: {
+            defaultMessage: 'Length of the handle toward the previous point, in pixels',
+            description: 'Tooltip for the first curve length input',
+            id: 'paint.modeTools.curveLengthIn'
+        },
+        curveLengthOut: {
+            defaultMessage: 'Length of the handle toward the next point, in pixels',
+            description: 'Tooltip for the second curve length input',
+            id: 'paint.modeTools.curveLengthOut'
         },`
         ],
         [
             `    switch (props.mode) {`,
-            `    // pSVG: Corner radius of the squircle tool, or of the selected shapes' (or points') corners
+            `    // pSVG: A number field's value rounded to 2 decimals, or blank if the selected things' values differ
+    const fieldValue = value => (typeof value === 'number' ? Math.round(value * 100) / 100 : '');
+    // pSVG: Corner radius of the squircle tool, or of the selected shapes' (or points') corners
     const renderCornerRadius = className => (
         <InputGroup className={classNames(className, styles.modLabeledIconHeight)}>
-            <img
-                alt={intl.formatMessage(messages.cornerRadius)}
-                className={styles.modeToolsIcon}
-                draggable={false}
-                src={cornerRadiusIcon}
-                title={intl.formatMessage(messages.cornerRadius)}
-            />
-            <LiveInput
-                range
-                small
-                disabled={typeof props.cornerRadius === 'undefined'}
-                min="0"
-                title={intl.formatMessage(messages.cornerRadius)}
-                type="number"
-                value={typeof props.cornerRadius === 'number' ? Math.round(props.cornerRadius * 100) / 100 : ''}
-                onSubmit={props.onChangeCornerRadius}
-            />
+            <Label text={intl.formatMessage(messages.radius)}>
+                <div className="vetch-field-row">
+                    <img
+                        alt={intl.formatMessage(messages.cornerRadius)}
+                        className={styles.modeToolsIcon}
+                        draggable={false}
+                        src={cornerRadiusIcon}
+                        title={intl.formatMessage(messages.cornerRadius)}
+                    />
+                    <LiveInput
+                        range
+                        small
+                        disabled={typeof props.cornerRadius === 'undefined'}
+                        min="0"
+                        title={intl.formatMessage(messages.cornerRadius)}
+                        type="number"
+                        value={fieldValue(props.cornerRadius)}
+                        onSubmit={props.onChangeCornerRadius}
+                    />
+                </div>
+            </Label>
+        </InputGroup>
+    );
+    // pSVG: Curve angle and handle lengths of the selected curved points (point selection mode). Hovering or
+    // focusing a length field rings the handles it changes.
+    const renderCurveLength = (side, title) => {
+        const hasSide = typeof props.curveLengths[side] !== 'undefined';
+        const highlight = () => props.onHighlightCurveHandles(hasSide ? side : null);
+        const unhighlight = () => props.onHighlightCurveHandles(null);
+        return (
+            <span
+                onBlur={unhighlight}
+                onFocus={highlight}
+                onMouseEnter={highlight}
+                onMouseLeave={unhighlight}
+            >
+                <LiveInput
+                    range
+                    small
+                    disabled={!hasSide}
+                    min="0"
+                    title={intl.formatMessage(title)}
+                    type="number"
+                    value={fieldValue(props.curveLengths[side])}
+                    onSubmit={length => props.onChangeCurveLength(side, length)}
+                />
+            </span>
+        );
+    };
+    const renderCurveFields = () => (
+        <InputGroup className={styles.modLabeledIconHeight}>
+            <Label text={intl.formatMessage(messages.curveAngle)}>
+                <div className="vetch-field-row">
+                    <LiveInput
+                        range
+                        small
+                        title={intl.formatMessage(messages.curveAngleTitle)}
+                        type="number"
+                        value={fieldValue(props.curveAngle)}
+                        onSubmit={props.onChangeCurveAngle}
+                    />
+                </div>
+            </Label>
+            <Label text={intl.formatMessage(messages.curveLengths)}>
+                <div className="vetch-field-row">
+                    {renderCurveLength('in', messages.curveLengthIn)}
+                    {renderCurveLength('out', messages.curveLengthOut)}
+                </div>
+            </Label>
         </InputGroup>
     );
 
@@ -851,6 +967,9 @@ import cornerRadiusIcon from './icons/corner-radius.svg';`
             `    case Modes.RESHAPE: {
         // pSVG: P curves the selected points, or points them once they're all curved
         const pCurves = props.hasSelectedUncurvedPoints || !props.hasSelectedUnpointedPoints;
+        // pSVG: Corner radius, curve angle and curve lengths only show when they apply to the selected points
+        const showRadius = typeof props.cornerRadius !== 'undefined';
+        const showCurve = typeof props.curveAngle !== 'undefined' && props.curveLengths !== null;
         return (
             <div className={classNames(props.className, styles.modeTools)}>
                 <InputGroup className={classNames(styles.modDashedBorder, styles.modLabeledIconHeight)}>
@@ -896,21 +1015,35 @@ import cornerRadiusIcon from './icons/corner-radius.svg';`
                         title={intl.formatMessage(messages.capSquare)}
                         onClick={() => props.onSetLineCap('square')}
                     />
-                </InputGroup>
-                {renderCornerRadius(styles.modDashedBorder)}`
+                </InputGroup>`
         ],
         [
-            `                        title={intl.formatMessage(messages.delete)}
+            `                <InputGroup className={classNames(styles.modLabeledIconHeight)}>
+                    <LabeledIconButton
+                        hideLabel={hideLabel(intl.locale)}
+                        imgSrc={deleteIcon}
+                        title={intl.formatMessage(messages.delete)}
                         onClick={props.onDelete}
                     />
                 </InputGroup>
             </div>
         );
     case Modes.BIT_SELECT:`,
-            `                        title={intl.formatMessage(messages.delete)}
+            `                <InputGroup
+                    className={classNames(
+                        {[styles.modDashedBorder]: showRadius || showCurve},
+                        styles.modLabeledIconHeight
+                    )}
+                >
+                    <LabeledIconButton
+                        hideLabel={hideLabel(intl.locale)}
+                        imgSrc={deleteIcon}
+                        title={intl.formatMessage(messages.delete)}
                         onClick={props.onDelete}
                     />
                 </InputGroup>
+                {showRadius ? renderCornerRadius(classNames({[styles.modDashedBorder]: showCurve})) : null}
+                {showCurve ? renderCurveFields() : null}
             </div>
         );
     }
@@ -956,8 +1089,16 @@ import cornerRadiusIcon from './icons/corner-radius.svg';`
             `    hasSelectedUnpointedPoints: PropTypes.bool,
     canSetLineCap: PropTypes.bool,
     cornerRadius: PropTypes.number,
+    curveAngle: PropTypes.number,
+    curveLengths: PropTypes.shape({
+        in: PropTypes.number,
+        out: PropTypes.number
+    }),
     lineCap: PropTypes.string,
     onChangeCornerRadius: PropTypes.func,
+    onChangeCurveAngle: PropTypes.func,
+    onChangeCurveLength: PropTypes.func,
+    onHighlightCurveHandles: PropTypes.func,
     onSetLineCap: PropTypes.func,`
         ],
         // No upper limit on brush and eraser sizes

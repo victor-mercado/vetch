@@ -1,8 +1,10 @@
-// pSVG: Snapping for points dragged with the point selection (reshape) tool. The dragged point snaps onto other
-// points, the page center and object centers; otherwise it lines up with other points, the page and objects
-// along each axis.
+// pSVG: Snapping for points and curve handles dragged with the point selection (reshape) tool. The dragged point
+// or handle snaps onto other points, the page center and object centers; otherwise it lines up with other
+// points, the page and objects along each axis. A handle also lines up with its own point, so it can be made
+// level or upright.
 import PointTool from "scratch-paint/src/helper/selection-tools/point-tool.js";
-import { getSelectedSegments } from "scratch-paint/src/helper/selection.js";
+import HandleTool from "scratch-paint/src/helper/selection-tools/handle-tool.js";
+import { getSelectedLeafItems, getSelectedSegments } from "scratch-paint/src/helper/selection.js";
 import createSnapPoints from "./genSnapPoints.js";
 import { loadModules } from "./helpers.js";
 import { snapOn, threshold, guideColor } from "./state.js";
@@ -165,5 +167,99 @@ export const updatePointTool = (paper) => {
     this.saDraggedSegment = null;
     this.saSnapTargets = null;
     return oldMouseUp.apply(this, args);
+  };
+
+  // ── Curve handles ──
+  // scratch-paint's own handle drag moves handles by how far the mouse moved since the last event. This one puts
+  // them where the drag puts them from where they started, so they can snap (and stop snapping) cleanly.
+
+  const oldHandleMouseDown = HandleTool.prototype.onMouseDown;
+  HandleTool.prototype.onMouseDown = function (hitProperties) {
+    oldHandleMouseDown.call(this, hitProperties);
+    this.saDraggedSegment = hitProperties.hitResult.segment;
+    this.saSnapTargets = null;
+  };
+
+  // A vector on the canvas, in the coordinates of a path
+  const toPath = (path, vector) => {
+    const matrix = path.globalMatrix;
+    return matrix.inverseTransform(vector).subtract(matrix.inverseTransform(new paper.Point(0, 0)));
+  };
+
+  const oldHandleMouseDrag = HandleTool.prototype.onMouseDrag;
+  HandleTool.prototype.onMouseDrag = function (event) {
+    trackDrag(this, event);
+    removeGuides();
+    const dragged = this.saDraggedSegment;
+    const side = this.hitType === "handle-in" ? "in" : this.hitType === "handle-out" ? "out" : null;
+    if (!dragged || !side) {
+      oldHandleMouseDrag.call(this, event);
+      return;
+    }
+    const handleName = side === "in" ? "handleIn" : "handleOut";
+    const otherName = side === "in" ? "handleOut" : "handleIn";
+
+    this.selectedItems = getSelectedLeafItems();
+    const segments = [];
+    for (const item of this.selectedItems) {
+      if (!item.segments) continue;
+      for (const segment of item.segments) {
+        if (!segment[handleName].selected) continue;
+        // Where the point and its handles started, for the snapping and for the end of the drag
+        if (!segment.origPoint) segment.origPoint = segment.point.clone();
+        if (!segment.saOrigHandles) {
+          segment.saOrigHandles = { handleIn: segment.handleIn.clone(), handleOut: segment.handleOut.clone() };
+        }
+        segments.push(segment);
+      }
+    }
+    if (!dragged.saOrigHandles) {
+      oldHandleMouseDrag.call(this, event);
+      return;
+    }
+
+    let moveVector = event.point.subtract(event.downPoint);
+    if (snapOn) {
+      const anchor = dragged.path.localToGlobal(dragged.point);
+      if (!this.saSnapTargets) {
+        this.saSnapTargets = getSnapTargets();
+        this.saSnapTargets.xs.push(anchor.x);
+        this.saSnapTargets.ys.push(anchor.y);
+      }
+      const start = dragged.path.localToGlobal(dragged.point.add(dragged.saOrigHandles[handleName]));
+      let snapped = snap(start.add(moveVector), this.saSnapTargets);
+      // A handle on top of its own point would flatten the curve there
+      if (snapped.getDistance(anchor) < 1e-6) {
+        removeGuides();
+        snapped = start.add(moveVector);
+      }
+      moveVector = snapped.subtract(start);
+    }
+
+    for (const segment of segments) {
+      const orig = segment.saOrigHandles;
+      const handle = orig[handleName].add(toPath(segment.path, moveVector));
+      segment[handleName] = handle;
+      // Like scratch-paint: the other handle stays in line (keeping its length), unless Option/Alt is held or the
+      // handles were already split
+      if (!event.modifiers.option && !event.modifiers.alt && orig.handleOut.isColinear(orig.handleIn) &&
+        !handle.isZero()) {
+        segment[otherName] = handle.multiply(-orig[otherName].length / handle.length);
+      } else {
+        segment[otherName] = orig[otherName];
+      }
+    }
+  };
+
+  const oldHandleMouseUp = HandleTool.prototype.onMouseUp;
+  HandleTool.prototype.onMouseUp = function (...args) {
+    endDrag();
+    removeGuides();
+    for (const item of this.selectedItems || []) {
+      for (const segment of item.segments || []) segment.saOrigHandles = null;
+    }
+    this.saDraggedSegment = null;
+    this.saSnapTargets = null;
+    return oldHandleMouseUp.apply(this, args);
   };
 };

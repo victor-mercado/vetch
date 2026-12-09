@@ -297,3 +297,17 @@ div[class*="slider_container"],
   color: #8f94a6;
   font-size: 0.65rem;
 }
+
+/* A labeled toolbar field's controls (like the corner radius icon and field), side by side under or beside
+   their label */
+.vetch-field-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* The canvas stays hidden over the dark background until its own background (dark or light) is set, so opening
+   an editor never flashes a white canvas. See paint-snap/ui.js. */
+body:not(.vetch-canvas-ready) canvas[class*="paper-canvas_paper-canvas_"] {
+  visibility: hidden;
+}
