@@ -2,6 +2,7 @@ import createSnapPoints from "./genSnapPoints.js";
 import { loadModules, Modes, BitmapModes } from "./helpers.js";
 
 import { snapOn, threshold, guideColor } from "./state.js";
+import { trackDrag, endDrag } from "./dragReplay.js";
 
 const getMoveTool = (tool) => {
   return tool.boundingBoxTool._modeMap.MOVE;
@@ -356,19 +357,21 @@ export const updateSelectTool = (paper, tool) => {
     getDragCrosshairLayer().opacity = CROSSHAIR_FULL_OPACITY * opacityMultiplier;
   }
 
+  // Snap or not on every move of the mouse, so snapping can be turned on or off in the middle of a drag
   const oldMouseDrag = moveTool.constructor.prototype.onMouseDrag;
-  moveTool.constructor.prototype.onMouseDrag = onMouseDrag;
-
-  const oldMouseDown = moveTool.constructor.prototype.onMouseDown;
-  moveTool.constructor.prototype.onMouseDown = function (...a) {
-    if (snapOn) moveTool.constructor.prototype.onMouseDrag = onMouseDrag;
-    else moveTool.constructor.prototype.onMouseDrag = oldMouseDrag;
-
-    oldMouseDown.apply(this, a);
+  moveTool.constructor.prototype.onMouseDrag = function (event) {
+    trackDrag(this, event);
+    if (snapOn) {
+      onMouseDrag.call(this, event);
+    } else {
+      removeGuides?.();
+      oldMouseDrag.call(this, event);
+    }
   };
 
   const oldMouseUp = moveTool.constructor.prototype.onMouseUp;
   moveTool.constructor.prototype.onMouseUp = function (...a) {
+    endDrag();
     removeGuides?.();
     oldMouseUp.apply(this, a);
   };

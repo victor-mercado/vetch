@@ -182,21 +182,23 @@ div[class*="slider_container"],
   -webkit-user-select: none !important;
 }
 
-/* Move/rotate amount being typed for the G and R shortcuts, at the bottom of the canvas */
+/* The transform being typed with the G shortcuts, at the bottom of the canvas. Styled like the color picker
+   popup, with the number in a focused number field like the toolbar's */
 .vetch-transform-hud {
   position: fixed;
   z-index: 1000;
   display: flex;
-  align-items: baseline;
-  gap: 0.35rem;
-  padding: 0.35rem 0.75rem;
-  border: 1px solid rgba(220, 0, 255, 0.6);
-  border-radius: 0.4rem;
-  background-color: #252526;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
-  color: #cccccc;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background-color: white;
+  box-shadow: 0 0 8px 1px rgba(0, 0, 0, 0.3);
+  color: #575e75;
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
   font-size: 0.75rem;
+  line-height: 1;
   white-space: nowrap;
   pointer-events: none;
   transform: translate(-50%, -100%);
@@ -204,19 +206,94 @@ div[class*="slider_container"],
 
 .vetch-transform-label {
   font-weight: bold;
-  color: #dc00ff;
 }
 
-.vetch-transform-value {
-  min-width: 1ch;
-  padding: 0 0.3rem;
-  border-radius: 0.2rem;
+/* Same as the toolbar's number fields while focused */
+.vetch-transform-field {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 2rem;
+  min-width: 4rem;
+  padding: 0 0.75rem;
+  border: 1px solid #c000e0;
+  border-radius: 2rem;
   background-color: #3c3c3c;
+  box-shadow: 0 0 0 0.25rem rgba(220, 0, 255, 0.35);
   color: #ffffff;
   font-weight: bold;
 }
 
-.vetch-transform-hint {
-  margin-left: 0.5rem;
+/* Nothing typed yet: the number shown is what applies, like a placeholder */
+.vetch-transform-field-empty .vetch-transform-number {
   color: #8a8a8a;
+}
+
+.vetch-transform-caret {
+  width: 1px;
+  height: 0.9rem;
+  margin: 0 1px;
+  background-color: #ffffff;
+  animation: vetch-transform-caret-blink 1s steps(1) infinite;
+}
+
+/* With nothing typed the caret sits before the placeholder, like in an empty field */
+.vetch-transform-field-empty .vetch-transform-caret {
+  order: -1;
+}
+
+@keyframes vetch-transform-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.vetch-transform-unit {
+  margin-left: auto;
+  padding-left: 0.3rem;
+  color: #b0b0b0;
+  font-weight: normal;
+}
+
+/* Like the readouts next to the color picker's labels */
+.vetch-transform-readout {
+  font-weight: normal;
+}
+
+.vetch-transform-divider {
+  align-self: stretch;
+  width: 1px;
+  margin: 0 0.25rem;
+  background-color: #ddd;
+}
+
+.vetch-transform-option {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.vetch-transform-option + .vetch-transform-option {
+  margin-left: 0.4rem;
+}
+
+/* A key to press, like the color picker's swatches */
+.vetch-transform-key {
+  min-width: 0.6rem;
+  padding: 0.2rem 0.3rem;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background-color: #f9f9f9;
+  font-size: 0.65rem;
+  font-weight: bold;
+  text-align: center;
+}
+
+.vetch-transform-option .vetch-transform-key:last-of-type {
+  margin-right: 0.15rem;
+}
+
+.vetch-transform-hint {
+  color: #8f94a6;
+  font-size: 0.65rem;
 }

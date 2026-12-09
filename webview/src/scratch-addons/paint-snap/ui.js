@@ -115,6 +115,9 @@ export function initUI({ addon, msg }) {
   darkModeButton.appendChild(moonIcon);
   controlsGroup.appendChild(darkModeButton);
 
+  // The S shortcut (see keyboard-shortcuts-hoc.jsx in patch.js) works like clicking the magnet button
+  window.addEventListener("vetch-toggle-snap", () => toggleButton.click());
+
   // Follow snapping and canvas background changes made in other Vetch editors
   window.addEventListener("vetch-settings", ({ detail }) => {
     if (typeof detail.snapOn === "boolean" && detail.snapOn !== snapOn) {

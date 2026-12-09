@@ -3,6 +3,7 @@ import { loadModules, Modes, BitmapModes } from "./helpers.js";
 import { addons, initialize } from "./compatibility.js";
 
 import { snapOn, threshold, guideColor } from "./state.js";
+import { trackDrag, endDrag } from "./dragReplay.js";
 
 const getScaleTool = (tool) => {
   return tool.boundingBoxTool._modeMap.SCALE;
@@ -502,8 +503,17 @@ export const updateScaleTool = (paper, tool) => {
 
   initialize(paper, scaleTool.constructor);
 
+  // The corner follows the mouse by how far it moved since the last event, so going through the same event
+  // again doesn't move it, and only switches the size between snapped and not
+  const oldMouseDrag = scaleTool.constructor.prototype.onMouseDrag;
+  scaleTool.constructor.prototype.onMouseDrag = function (event) {
+    trackDrag(this, event);
+    oldMouseDrag.call(this, event);
+  };
+
   const oldMouseUp = scaleTool.constructor.prototype.onMouseUp;
   scaleTool.constructor.prototype.onMouseUp = function () {
+    endDrag();
     removeGuides();
     oldMouseUp.call(this);
   };

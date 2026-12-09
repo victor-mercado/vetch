@@ -67,12 +67,25 @@ export function setThreshold(thresh) {
   //ls.setItem("sa-paint-snap-threshold", JSON.stringify(threshold));
 }
 
+// Called whenever snapping is turned on or off
+const toggleListeners = [];
+
+export function onToggle(listener) {
+  toggleListeners.push(listener);
+}
+
+function setSnapOn(enabled) {
+  if (snapOn === enabled) return;
+  snapOn = enabled;
+  for (const listener of toggleListeners) listener(enabled);
+}
+
 export function enable() {
-  snapOn = true;
+  setSnapOn(true);
 }
 
 export function disable() {
-  snapOn = false;
+  setSnapOn(false);
 }
 
 export function toggle(enabled) {

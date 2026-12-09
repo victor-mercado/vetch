@@ -457,7 +457,7 @@ import cornerRadiusReducer from './corner-radius';`
     // In VS Code, Cmd/Ctrl+V while a number field (e.g. the outline width) has focus pastes the Vetch
     // clipboard JSON into it as text, which the field reads as a tiny number like 8e-3003503...
     // Paste shapes onto the canvas instead unless the clipboard actually holds a number.
-    // Also sets up the Blender-style G/R transform shortcuts (see transform-shortcuts.js).
+    // Also sets up the Blender-style G transform shortcuts (see transform-shortcuts.js).
     patchFile(keyboardShortcutsHocPath, 'keyboard-shortcuts-hoc.jsx', [
         [
             `import CopyPasteHOC from './copy-paste-hoc.jsx';`,
@@ -551,7 +551,7 @@ const TOOL_SHORTCUTS = {
     t: [Modes.TEXT, Modes.BIT_TEXT],
     l: [Modes.LINE, Modes.BIT_LINE],
     c: [Modes.OVAL, Modes.BIT_OVAL],
-    s: [Modes.RECT, Modes.BIT_RECT]
+    r: [Modes.RECT, Modes.BIT_RECT]
 };
 
 const KeyboardShortcutsHOC = function (WrappedComponent) {`
@@ -569,6 +569,9 @@ const KeyboardShortcutsHOC = function (WrappedComponent) {`
                     event.preventDefault();
                     this.selectAll();
                 }
+            } else if (!event.shiftKey && !event.altKey && event.key && event.key.toLowerCase() === 's') {
+                // pSVG: S turns snapping on or off (the magnet button listens for this)
+                window.dispatchEvent(new CustomEvent('vetch-toggle-snap'));
             } else if (!event.shiftKey && !event.altKey && event.key && TOOL_SHORTCUTS[event.key.toLowerCase()]) {
                 // pSVG: Switch tools with a single key
                 const mode = TOOL_SHORTCUTS[event.key.toLowerCase()][isBitmap(this.props.format) ? 1 : 0];
@@ -594,7 +597,7 @@ const TOOL_SHORTCUTS = {
     'paint.textMode.text': 'T',
     'paint.lineMode.line': 'L',
     'paint.ovalMode.oval': 'C',
-    'paint.rectMode.rect': 'S'
+    'paint.rectMode.rect': 'R'
 };
 
 const ToolSelectComponent = props => {
@@ -1397,7 +1400,7 @@ const ColorButtonComponent = props => (`
         'corner-radius-reducer.js': 'reducers/corner-radius.js',
         'squircle-tool.js': 'helper/tools/squircle-tool.js',
         'squircle-mode.jsx': 'containers/squircle-mode.jsx',
-        'transform-shortcuts.js': 'helper/transform-shortcuts.js', // G and R shortcuts
+        'transform-shortcuts.js': 'helper/transform-shortcuts.js', // G shortcuts: move, rotate and scale
         'fonts.js': 'lib/fonts.js' // Replaces Scratch's fonts
     };
     for (const [file, destination] of Object.entries(filesToCopy)) {

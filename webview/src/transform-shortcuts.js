@@ -1,9 +1,12 @@
 /**
- * Blender-style transform shortcuts for the Vetch SVG editor, in the select and point selection tools:
- *   G, then X or Y, then a number: move the selection that many pixels along that axis (right and up are positive)
+ * Blender-style transform shortcuts for the Vetch SVG editor, in the select and point selection tools.
+ * Press G, then:
+ *   X or Y, then a number: move the selection that many pixels along that axis (right and up are positive)
  *   R, then a number: rotate the selection that many degrees around its center (clockwise is positive)
+ *   S, then a number: scale the selection to that percentage of its size, around its center
  * The change shows while it's typed. Enter or a click applies it; Escape or a right click cancels it.
- * In point selection mode the selected points move (or, if a whole shape is selected, the shape).
+ * While a transform is being typed, X, Y, R and S switch to another one, and G goes back to choosing.
+ * In point selection mode the selected points change (or, if a whole shape is selected, the shape).
  */
 import paper from '@scratch/paper';
 import Modes from '../lib/modes';
@@ -11,8 +14,18 @@ import { getSelectedLeafItems, getSelectedRootItems, getSelectedSegments } from 
 
 const EDITOR_UNITS_PER_PIXEL = 2;
 
+/** The transform each key after G starts */
+const TRANSFORM_KEYS = { x: 'move', y: 'move', r: 'rotate', s: 'scale' };
+
+/** How each transform is labeled in the HUD, and the unit of its number */
+const TRANSFORM_INFO = {
+    move: { label: 'Move', unit: 'px' },
+    rotate: { label: 'Rotate', unit: '°' },
+    scale: { label: 'Scale', unit: '%' }
+};
+
 /**
- * Get what the shortcuts move or rotate, and the center to rotate around.
+ * Get what the shortcuts transform, and the center to rotate and scale around.
  */
 function getTargets(mode) {
     if (mode === Modes.RESHAPE) {
@@ -45,7 +58,8 @@ class TransformShortcuts {
      */
     constructor(getEditor) {
         this.getEditor = getEditor;
-        // The transform being typed: its type ('move' or 'rotate'), axis, typed number, and what it applies to
+        // The transform being typed: its type ('move', 'rotate', 'scale', or null while choosing one after G),
+        // the axis to move along, the typed number, what it applies to, and the matrix applied to them so far
         this.transform = null;
         this.hud = null;
         this.blockContextMenu = false;
@@ -70,28 +84,26 @@ class TransformShortcuts {
         if (this.hud) this.hud.remove();
         this.hud = null;
     }
-    getShortcut(event) {
-        if (event.repeat || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || !event.key) return null;
+    isShortcut(event) {
+        if (event.repeat || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || !event.key) return false;
+        if (event.key.toLowerCase() !== 'g') return false;
         const target = event.target;
         if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable) {
-            return null;
+            return false;
         }
         const editor = this.getEditor();
-        if (editor.textEditing || (editor.mode !== Modes.SELECT && editor.mode !== Modes.RESHAPE)) return null;
-        const key = event.key.toLowerCase();
-        return key === 'g' ? 'move' : key === 'r' ? 'rotate' : null;
+        return !editor.textEditing && (editor.mode === Modes.SELECT || editor.mode === Modes.RESHAPE);
     }
-    start(type) {
+    start() {
         const targets = getTargets(this.getEditor().mode);
         if (!targets) return false;
-        this.transform = { type, axis: null, text: '', targets, offset: new paper.Point(0, 0), angle: 0 };
+        this.transform = { type: null, axis: null, text: '', targets, matrix: new paper.Matrix() };
         this.update();
         return true;
     }
     handleKeyDown(event) {
         if (!this.transform) {
-            const type = this.getShortcut(event);
-            if (type && this.start(type)) {
+            if (this.isShortcut(event) && this.start()) {
                 event.preventDefault();
                 event.stopPropagation();
             }
@@ -114,23 +126,31 @@ class TransformShortcuts {
         } else if (key === 'Enter') {
             this.confirm();
             return;
+        } else if (TRANSFORM_KEYS[lowerKey]) {
+            const type = TRANSFORM_KEYS[lowerKey];
+            if (type !== transform.type) {
+                // Switching to another transform starts it over
+                this.reset();
+                transform.type = type;
+            }
+            transform.axis = type === 'move' ? lowerKey : null;
+        } else if (lowerKey === 'g') {
+            // Back to choosing a transform
+            this.reset();
+            transform.type = null;
+            transform.axis = null;
+        } else if (!transform.type) {
+            // Nothing to type a number into until a transform is chosen
+            return;
         } else if (key === 'Backspace') {
             transform.text = transform.text.slice(0, -1);
         } else if (key === '-') {
-            // Like Blender, minus flips the direction
+            // Like Blender, minus flips the direction (or, when scaling, mirrors)
             transform.text = transform.text.startsWith('-') ? transform.text.slice(1) : `-${transform.text}`;
         } else if (/^[0-9]$/.test(key)) {
             transform.text += key;
         } else if (key === '.' || key === ',') {
             if (!transform.text.includes('.')) transform.text += '.';
-        } else if ((lowerKey === 'x' || lowerKey === 'y') && transform.type === 'move') {
-            transform.axis = lowerKey;
-        } else if (lowerKey === 'g' || lowerKey === 'r') {
-            // Switch between moving and rotating, starting over
-            this.apply(new paper.Point(0, 0), 0);
-            transform.type = lowerKey === 'g' ? 'move' : 'rotate';
-            transform.axis = null;
-            transform.text = '';
         } else {
             return;
         }
@@ -159,44 +179,61 @@ class TransformShortcuts {
     handleBlur() {
         this.confirm();
     }
+    /** The typed number, or null if nothing (or only a minus or point) has been typed */
     getValue() {
         const value = parseFloat(this.transform.text);
-        return isNaN(value) ? 0 : value;
+        return isNaN(value) ? null : value;
     }
     /**
-     * Move the targets by `offset` and rotate them by `angle` degrees from where they started.
+     * The matrix for the transform as typed so far, from where the targets started.
      */
-    apply(offset, angle) {
+    getMatrix() {
+        const { type, axis, targets } = this.transform;
+        const value = this.getValue();
+        const matrix = new paper.Matrix();
+        if (value === null) return matrix;
+        if (type === 'move') {
+            const distance = value * EDITOR_UNITS_PER_PIXEL;
+            matrix.translate(axis === 'x' ? new paper.Point(distance, 0) : new paper.Point(0, -distance));
+        } else if (type === 'rotate') {
+            matrix.rotate(value, targets.center);
+        } else if (type === 'scale' && value !== 0) {
+            // Scaling to 0 would flatten the selection for good, so it waits for the rest of the number (like 0.5)
+            matrix.scale(value / 100, targets.center);
+        }
+        return matrix;
+    }
+    /**
+     * Transform the targets by `matrix` from where they started.
+     */
+    apply(matrix) {
         const transform = this.transform;
-        const { segments, items, center } = transform.targets;
+        const { segments, items } = transform.targets;
         if (segments) {
+            const origin = matrix.transform(new paper.Point(0, 0));
             for (const start of segments) {
-                start.segment.point = start.point.rotate(angle, center).add(offset);
-                start.segment.handleIn = start.handleIn.rotate(angle);
-                start.segment.handleOut = start.handleOut.rotate(angle);
+                start.segment.point = matrix.transform(start.point);
+                // Handles are relative to their point, so they only turn and stretch, without moving
+                start.segment.handleIn = matrix.transform(start.handleIn).subtract(origin);
+                start.segment.handleOut = matrix.transform(start.handleOut).subtract(origin);
             }
         } else {
-            const angleChange = angle - transform.angle;
-            const offsetChange = offset.subtract(transform.offset);
-            for (const item of items) {
-                if (angleChange) item.rotate(angleChange, center);
-                if (!offsetChange.isZero()) item.translate(offsetChange);
+            // Undo the transform applied so far and apply the new one, in one step
+            const change = matrix.appended(transform.matrix.inverted());
+            if (!change.isIdentity()) {
+                for (const item of items) item.transform(change);
             }
         }
-        transform.offset = offset;
-        transform.angle = angle;
+        transform.matrix = matrix;
+    }
+    /** Put the targets back where they started, keeping the transform open */
+    reset() {
+        this.apply(new paper.Matrix());
+        this.transform.text = '';
     }
     update() {
-        const transform = this.transform;
-        const value = this.getValue();
-        if (transform.type === 'rotate') {
-            this.apply(new paper.Point(0, 0), value);
-        } else {
-            const distance = value * EDITOR_UNITS_PER_PIXEL;
-            this.apply(transform.axis === 'x' ? new paper.Point(distance, 0) :
-                transform.axis === 'y' ? new paper.Point(0, -distance) : new paper.Point(0, 0), 0);
-        }
-        // Redraw the selection box around the moved shapes
+        if (this.transform.type) this.apply(this.getMatrix());
+        // Redraw the selection box around the changed shapes
         this.getEditor().setSelectedItems();
         this.showHud();
     }
@@ -205,7 +242,7 @@ class TransformShortcuts {
         if (!transform) return;
         this.transform = null;
         this.hideHud();
-        if (!transform.offset.isZero() || transform.angle) {
+        if (!transform.matrix.isIdentity()) {
             const editor = this.getEditor();
             editor.onUpdateImage();
             editor.setSelectedItems();
@@ -213,10 +250,23 @@ class TransformShortcuts {
     }
     cancel() {
         if (!this.transform) return;
-        this.apply(new paper.Point(0, 0), 0);
+        this.apply(new paper.Matrix());
         this.transform = null;
         this.hideHud();
         this.getEditor().setSelectedItems();
+    }
+    /** Which way the typed number moves, turns or scales the selection, for the HUD */
+    getDirection() {
+        const { type, axis } = this.transform;
+        const value = this.getValue();
+        if (!value) return '';
+        if (type === 'rotate') return value > 0 ? 'clockwise' : 'counterclockwise';
+        if (type === 'scale') {
+            if (value < 0) return 'mirrored';
+            return value > 100 ? 'larger' : value < 100 ? 'smaller' : '';
+        }
+        if (axis === 'x') return value > 0 ? 'right' : 'left';
+        return value > 0 ? 'up' : 'down';
     }
     showHud() {
         if (!this.hud) {
@@ -225,31 +275,47 @@ class TransformShortcuts {
             document.body.appendChild(this.hud);
         }
         const transform = this.transform;
-        const value = this.getValue();
-        const parts = [];
-        const addPart = (text, className) => {
-            const span = document.createElement('span');
-            span.textContent = text;
-            if (className) span.className = className;
-            parts.push(span);
+        const element = (className, text, children) => {
+            const el = document.createElement('span');
+            el.className = className;
+            if (text) el.textContent = text;
+            if (children) el.append(...children);
+            return el;
         };
+        const key = letter => element('vetch-transform-key', letter);
+        const option = (keys, text) => element('vetch-transform-option', null, [...keys.map(key), text]);
+        const divider = () => element('vetch-transform-divider');
+        const hint = text => element('vetch-transform-hint', text);
 
-        if (transform.type === 'move' && !transform.axis) {
-            addPart('Move', 'vetch-transform-label');
-            addPart('Press X or Y', 'vetch-transform-hint');
+        let parts;
+        if (!transform.type) {
+            parts = [
+                element('vetch-transform-label', 'Transform'),
+                divider(),
+                option(['X', 'Y'], 'Move'),
+                option(['R'], 'Rotate'),
+                option(['S'], 'Scale'),
+                divider(),
+                hint('Esc to cancel')
+            ];
         } else {
-            const isMove = transform.type === 'move';
-            addPart(isMove ? `Move ${transform.axis.toUpperCase()}` : 'Rotate', 'vetch-transform-label');
-            addPart(`${transform.text || '0'}${isMove ? '' : '°'}`, 'vetch-transform-value');
-            let direction = '';
-            if (value !== 0) {
-                if (!isMove) direction = value > 0 ? 'clockwise' : 'counterclockwise';
-                else if (transform.axis === 'x') direction = value > 0 ? 'right' : 'left';
-                else direction = value > 0 ? 'up' : 'down';
-            }
-            if (isMove) addPart(`px ${direction}`.trim());
-            else if (direction) addPart(direction);
-            addPart('Enter to apply · Esc to cancel', 'vetch-transform-hint');
+            const info = TRANSFORM_INFO[transform.type];
+            const label = transform.type === 'move' ? `${info.label} ${transform.axis.toUpperCase()}` : info.label;
+            // Looks like a focused number field, with a caret where the next digit goes
+            const field = element('vetch-transform-field', null, [
+                element('vetch-transform-number', transform.text || (transform.type === 'scale' ? '100' : '0')),
+                element('vetch-transform-caret'),
+                element('vetch-transform-unit', info.unit)
+            ]);
+            if (!transform.text) field.classList.add('vetch-transform-field-empty');
+            const direction = this.getDirection();
+            parts = [
+                element('vetch-transform-label', label),
+                field,
+                ...(direction ? [element('vetch-transform-readout', direction)] : []),
+                divider(),
+                hint('Enter to apply · Esc to cancel')
+            ];
         }
         this.hud.replaceChildren(...parts);
 

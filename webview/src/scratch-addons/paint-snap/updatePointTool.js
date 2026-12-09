@@ -6,6 +6,7 @@ import { getSelectedSegments } from "scratch-paint/src/helper/selection.js";
 import createSnapPoints from "./genSnapPoints.js";
 import { loadModules } from "./helpers.js";
 import { snapOn, threshold, guideColor } from "./state.js";
+import { trackDrag, endDrag } from "./dragReplay.js";
 
 export const updatePointTool = (paper) => {
   const lib = loadModules(paper);
@@ -124,9 +125,10 @@ export const updatePointTool = (paper) => {
 
   const oldMouseDrag = PointTool.prototype.onMouseDrag;
   PointTool.prototype.onMouseDrag = function (event) {
+    trackDrag(this, event);
     removeGuides();
     // Shift keeps the drag to 45° angles instead
-    if (!snapOn || event.modifiers.shift || !this.saDraggedSegment) {
+    if (event.modifiers.shift || !this.saDraggedSegment) {
       oldMouseDrag.call(this, event);
       return;
     }
@@ -141,19 +143,24 @@ export const updatePointTool = (paper) => {
     for (const segment of selectedSegments) {
       if (!segment.origPoint) segment.origPoint = segment.point.clone();
     }
-    if (!this.saSnapTargets) this.saSnapTargets = getSnapTargets();
 
+    // Points go where the drag puts them from where they started (scratch-paint's own drag moves them by how
+    // far the mouse moved since the last event, which would keep the last snap if snapping is turned off)
     const dragged = this.saDraggedSegment;
-    const dragVector = event.point.subtract(event.downPoint);
-    const start = dragged.origPoint || dragged.point;
-    const snapVector = snap(start.add(dragVector), this.saSnapTargets).subtract(start);
+    let moveVector = event.point.subtract(event.downPoint);
+    if (snapOn) {
+      if (!this.saSnapTargets) this.saSnapTargets = getSnapTargets();
+      const start = dragged.origPoint || dragged.point;
+      moveVector = snap(start.add(moveVector), this.saSnapTargets).subtract(start);
+    }
     for (const segment of selectedSegments) {
-      segment.point = segment.origPoint.add(snapVector);
+      segment.point = segment.origPoint.add(moveVector);
     }
   };
 
   const oldMouseUp = PointTool.prototype.onMouseUp;
   PointTool.prototype.onMouseUp = function (...args) {
+    endDrag();
     removeGuides();
     this.saDraggedSegment = null;
     this.saSnapTargets = null;
