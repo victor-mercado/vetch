@@ -760,6 +760,7 @@ const ToolSelectComponent = props => {
     // ── mode-tools.jsx (container) ──
     // In point selection mode: P toggles the selected points between curved and pointed, and line caps.
     // Corner radius for the squircle tool and the selected shapes (or, in point selection mode, points).
+    // Vectorize Text for the text tool and for selected texts (see vectorize-text.js).
     patchFile(modeToolsContainerPath, 'mode-tools container', [
         [
             `import Modes from '../lib/modes';`,
@@ -769,7 +770,10 @@ import {
     getSelectedCurveLengths, setSelectedCurveLength, highlightCurveHandles, refreshCurveHandleHighlight
 } from '../helper/point-tools';
 import {getSelectedCornerRadius, setSelectedCornerRadius} from '../helper/corner-radius';
-import {changeCornerRadius} from '../reducers/corner-radius';`
+import {changeCornerRadius} from '../reducers/corner-radius';
+import {getVectorizableTexts, vectorizeTexts} from '../helper/vectorize-text';
+import {changeMode} from '../reducers/modes';
+import {setTextEditTarget} from '../reducers/text-edit-target';`
         ],
         [
             `            'handlePasteFromClipboard',
@@ -782,8 +786,27 @@ import {changeCornerRadius} from '../reducers/corner-radius';`
             'handleSetLineCap',
             'handleChangeCornerRadius',
             'handleChangeCurveAngle',
-            'handleChangeCurveLength'
+            'handleChangeCurveLength',
+            'handleVectorizeText'
         ]);
+    }
+    canVectorizeText () {
+        return (this.props.mode === Modes.TEXT || this.props.mode === Modes.SELECT) &&
+            getVectorizableTexts(this.props.textEditTarget).length > 0;
+    }
+    handleVectorizeText () {
+        // pSVG: Turn the text being typed, or the selected texts, into shapes of their letters. Typing ends first
+        // (the outlines come from the extension, so it has ended by the time they're here).
+        const texts = getVectorizableTexts(this.props.textEditTarget);
+        if (texts.length === 0) return;
+        if (this.props.textEditTarget !== null) this.props.setTextEditTarget(null);
+        vectorizeTexts(texts).then(changed => {
+            if (!changed) return;
+            // The select tool, to move the shapes right away (the text tool would start new text)
+            if (this.props.mode !== Modes.SELECT) this.props.changeMode(Modes.SELECT);
+            this.props.setSelectedItems(this.props.format);
+            this.props.onUpdateImage();
+        });
     }
     handleChangeCurveAngle (angle) {
         // pSVG: Angle and handle lengths of the selected curved points
@@ -867,14 +890,19 @@ import {changeCornerRadius} from '../reducers/corner-radius';`
                 onChangeCornerRadius={this.handleChangeCornerRadius}
                 onChangeCurveAngle={this.handleChangeCurveAngle}
                 onChangeCurveLength={this.handleChangeCurveLength}
-                onHighlightCurveHandles={highlightCurveHandles}`
+                onHighlightCurveHandles={highlightCurveHandles}
+                canVectorizeText={this.canVectorizeText()}
+                onVectorizeText={this.handleVectorizeText}`
         ],
         [
             `    onUpdateImage: PropTypes.func.isRequired,
     // Listen on selected items to update hasSelectedPoints`,
             `    onUpdateImage: PropTypes.func.isRequired,
     changeCornerRadius: PropTypes.func.isRequired,
+    changeMode: PropTypes.func.isRequired,
     cornerRadius: PropTypes.number,
+    setTextEditTarget: PropTypes.func.isRequired,
+    textEditTarget: PropTypes.number,
     // Listen on selected items to update hasSelectedPoints`
         ],
         [
@@ -887,7 +915,8 @@ const mapDispatchToProps = dispatch => ({
     },`,
             `    mode: state.scratchPaint.mode,
     selectedItems: state.scratchPaint.selectedItems,
-    cornerRadius: state.scratchPaint.cornerRadius
+    cornerRadius: state.scratchPaint.cornerRadius,
+    textEditTarget: state.scratchPaint.textEditTarget
 });
 const mapDispatchToProps = dispatch => ({
     clearSelectedItems: () => {
@@ -895,6 +924,12 @@ const mapDispatchToProps = dispatch => ({
     },
     changeCornerRadius: cornerRadius => {
         dispatch(changeCornerRadius(cornerRadius));
+    },
+    changeMode: mode => {
+        dispatch(changeMode(mode));
+    },
+    setTextEditTarget: id => {
+        dispatch(setTextEditTarget(id));
     },`
         ]
     ]);
@@ -902,6 +937,7 @@ const mapDispatchToProps = dispatch => ({
     // ── mode-tools.jsx (component) ──
     // Point selection mode: show P on the button it will press, and add line cap buttons.
     // Corner radius field for the squircle tool, the select tool and the point selection tool.
+    // Vectorize next to the text tool's font, and in the select tool when texts are selected.
     patchFile(modeToolsPath, 'mode-tools component (point selection, corner radius)', [
         [
             `import straightPointIcon from './icons/straight-point.svg';`,
@@ -909,7 +945,8 @@ const mapDispatchToProps = dispatch => ({
 import capButtIcon from './icons/cap-butt.svg';
 import capRoundIcon from './icons/cap-round.svg';
 import capSquareIcon from './icons/cap-square.svg';
-import cornerRadiusIcon from './icons/corner-radius.svg';`
+import cornerRadiusIcon from './icons/corner-radius.svg';
+import vectorizeTextIcon from './icons/vectorize-text.svg';`
         ],
         [
             `        pointed: {
@@ -971,6 +1008,11 @@ import cornerRadiusIcon from './icons/corner-radius.svg';`
             defaultMessage: 'Length of the handle toward the next point, in pixels',
             description: 'Tooltip for the second curve length input',
             id: 'paint.modeTools.curveLengthOut'
+        },
+        vectorizeText: {
+            defaultMessage: 'Vectorize',
+            description: 'Label for the button that turns text into shapes of its letters',
+            id: 'paint.modeTools.vectorizeText'
         },`
         ],
         [
@@ -1029,6 +1071,18 @@ import cornerRadiusIcon from './icons/corner-radius.svg';`
             </span>
         );
     };
+    // pSVG: Vectorize Text: turns the text being typed, or the selected texts, into shapes of their letters
+    const renderVectorize = className => (
+        <InputGroup className={classNames(className, styles.modLabeledIconHeight)}>
+            <LabeledIconButton
+                disabled={!props.canVectorizeText}
+                hideLabel={hideLabel(intl.locale)}
+                imgSrc={vectorizeTextIcon}
+                title={intl.formatMessage(messages.vectorizeText)}
+                onClick={props.onVectorizeText}
+            />
+        </InputGroup>
+    );
     const renderCurveFields = () => (
         <InputGroup className={styles.modLabeledIconHeight}>
             <Label text={intl.formatMessage(messages.curveAngle)}>
@@ -1182,7 +1236,9 @@ import cornerRadiusIcon from './icons/corner-radius.svg';`
             `                        onClick={props.onFlipVertical}
                     />
                 </InputGroup>
-                {props.mode === Modes.SELECT ? renderCornerRadius() : null}`
+                {props.mode === Modes.SELECT ?
+                    renderCornerRadius(classNames({[styles.modDashedBorder]: props.canVectorizeText})) : null}
+                {props.mode === Modes.SELECT && props.canVectorizeText ? renderVectorize() : null}`
         ],
         [
             `    case Modes.BIT_TEXT:`,
@@ -1193,6 +1249,20 @@ import cornerRadiusIcon from './icons/corner-radius.svg';`
             </div>
         );
     case Modes.BIT_TEXT:`
+        ],
+        // Vectorize next to the font (vector text only)
+        [
+            `                <InputGroup>
+                    <FontDropdown
+                        onUpdateImage={props.onUpdateImage}
+                    />
+                </InputGroup>`,
+            `                <InputGroup className={classNames({[styles.modDashedBorder]: props.mode === Modes.TEXT})}>
+                    <FontDropdown
+                        onUpdateImage={props.onUpdateImage}
+                    />
+                </InputGroup>
+                {props.mode === Modes.TEXT ? renderVectorize() : null}`
         ],
         [
             `    hasSelectedUnpointedPoints: PropTypes.bool,`,
@@ -1209,7 +1279,9 @@ import cornerRadiusIcon from './icons/corner-radius.svg';`
     onChangeCurveAngle: PropTypes.func,
     onChangeCurveLength: PropTypes.func,
     onHighlightCurveHandles: PropTypes.func,
-    onSetLineCap: PropTypes.func,`
+    onSetLineCap: PropTypes.func,
+    canVectorizeText: PropTypes.bool,
+    onVectorizeText: PropTypes.func,`
         ],
         // No upper limit on brush and eraser sizes
         [/\n\s*max=\{MAX_STROKE_WIDTH\}/g, ''],
@@ -1651,7 +1723,7 @@ const ColorButtonComponent = props => (`
         [fixedToolsIconsDir]: ['expand-stroke.svg', 'union.svg', 'subtract.svg', 'midpoint.svg'],
         [modeToolsIconsDir]: [
             'cap-butt.svg', 'cap-round.svg', 'cap-square.svg', 'corner-radius.svg',
-            'trace-remove-background.svg', 'trace-cancel.svg', 'trace-apply.svg'
+            'trace-remove-background.svg', 'trace-cancel.svg', 'trace-apply.svg', 'vectorize-text.svg'
         ],
         [paintEditorIconsDir]: ['optimize.svg', 'trace.svg', 'raster.svg'],
         [roundedRectIconsDir]: ['squircle.svg']
@@ -1675,6 +1747,7 @@ const ColorButtonComponent = props => (`
         'image-trace-session.js': 'helper/image-trace-session.js', // Trace to Vector: preview, apply, cancel
         'image-trace-reducer.js': 'reducers/image-trace.js', // Trace to Vector: settings
         'image-trace-tools.jsx': 'components/mode-tools/image-trace-tools.jsx', // Trace to Vector: the top bar
+        'vectorize-text.js': 'helper/vectorize-text.js', // Vectorize Text
         'corner-radius.js': 'helper/corner-radius.js',
         'corner-radius-reducer.js': 'reducers/corner-radius.js',
         'squircle-tool.js': 'helper/tools/squircle-tool.js',

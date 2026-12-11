@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { Config } from 'svgo' with { 'resolution-mode': 'import' };
+import { getTextOutlines } from './text-outlines';
 
 // SVGO is an ES module that also ships a CommonJS build, which require() loads
 const { optimize } = require('svgo') as typeof import('svgo', { with: { 'resolution-mode': 'import' } });
@@ -181,6 +182,24 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
                         }
                     });
                     return;
+                case 'textOutlines': {
+                    // Vectorize Text: the outlines of the text, from the installed font files
+                    let message;
+                    try {
+                        const items = await getTextOutlines(e.items);
+                        const missing = [...new Set(items.flatMap(item => item.missing))];
+                        if (missing.length > 0) {
+                            vscode.window.showWarningMessage(
+                                `Vetch couldn't find outlines for these characters in your fonts, so they were left out: ${missing.join(' ')}`);
+                        }
+                        message = { type: 'textOutlines', id: e.id, items };
+                    } catch (err) {
+                        vscode.window.showErrorMessage(`Vetch couldn't vectorize the text: ${err instanceof Error ? err.message : err}`);
+                        message = { type: 'textOutlines', id: e.id, error: String(err) };
+                    }
+                    webviewPanel.webview.postMessage(message);
+                    return;
+                }
                 case 'optimize':
                     await queueDocumentChange(async () => {
                         const text = document.getText();

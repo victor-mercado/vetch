@@ -40,6 +40,7 @@ Install it on [Open VSX Registry](https://open-vsx.org/extension/MarbleStack/vet
 * **Rasterize to Bitmap:** Turn shapes into a flat image inside the SVG.
 * **Trace to Vector:** Turn an image back into a few simple, editable shapes. Select an image and the Rasterize button becomes Trace to Vector. While tracing, the rest of the canvas dims and the top bar shows only the trace settings (Colors, Detail, Smoothness, Resolution, and No Background), the colors the shapes use, and a live preview. Press Enter to apply or Escape to cancel.
 * **Installed Fonts:** The text tool uses fonts installed on your computer, each with a standard fallback so the text still shows up on computers without that font.
+* **Vectorize Text:** Turn text into shapes of its letters, read from the fonts installed on your computer, so it looks the same everywhere and each letter can be reshaped. Click Vectorize next to the font in the text tool, or in the select tool with text selected.
 
 ![Screenshot of Vetch editor.](screenshot.png)
 
