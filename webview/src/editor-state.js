@@ -1,6 +1,6 @@
 /**
  * Editor state that is the same in every open Vetch editor: the selected tool, fill and outline colors,
- * outline width, brush and eraser sizes, squircle corner radius, and font. Each editor reports changes to the extension, which
+ * outline width, brush and eraser sizes, squircle corner radius, font, and Trace to Vector settings. Each editor reports changes to the extension, which
  * remembers them and passes them on to the other open editors.
  */
 import { changeMode } from 'scratch-paint/src/reducers/modes.js';
@@ -13,6 +13,7 @@ import { changeBitBrushSize } from 'scratch-paint/src/reducers/bit-brush-size.js
 import { changeBitEraserSize } from 'scratch-paint/src/reducers/bit-eraser-size.js';
 import { changeFont } from 'scratch-paint/src/reducers/font.js';
 import { changeCornerRadius } from 'scratch-paint/src/reducers/corner-radius.js';
+import { changeImageTraceOptions, getImageTraceOptions } from 'scratch-paint/src/reducers/image-trace.js';
 import { setShapesFilled } from 'scratch-paint/src/reducers/fill-bitmap-shapes.js';
 import { BitmapModes } from 'scratch-paint/src/lib/modes.js';
 import { isBitmap } from 'scratch-paint/src/lib/format.js';
@@ -41,7 +42,8 @@ export function getEditorState(state, previous) {
         bitEraserSize: paint.bitEraserSize,
         cornerRadius: paint.cornerRadius,
         font: paint.font,
-        fillBitmapShapes: paint.fillBitmapShapes
+        fillBitmapShapes: paint.fillBitmapShapes,
+        imageTrace: getImageTraceOptions(paint.imageTrace)
     };
 }
 
@@ -77,6 +79,10 @@ export function applyEditorState(store, editorState) {
 
     if (typeof editorState.font === 'string' && editorState.font !== paint.font) {
         dispatch(changeFont(editorState.font));
+    }
+    if (editorState.imageTrace &&
+        JSON.stringify(editorState.imageTrace) !== JSON.stringify(getImageTraceOptions(paint.imageTrace))) {
+        dispatch(changeImageTraceOptions(editorState.imageTrace));
     }
     if (typeof editorState.fillBitmapShapes === 'boolean' && editorState.fillBitmapShapes !== paint.fillBitmapShapes) {
         dispatch(setShapesFilled(editorState.fillBitmapShapes));

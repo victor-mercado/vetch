@@ -38,6 +38,7 @@ Install it on [Open VSX Registry](https://open-vsx.org/extension/MarbleStack/vet
 * **Line Caps:** Give lines butt, round, or square ends. Expand Stroke keeps the cap style.
 * **Optimize and Save SVG:** Shrink the file by removing unneeded data and save it in one click.
 * **Rasterize to Bitmap:** Turn shapes into a flat image inside the SVG.
+* **Trace to Vector:** Turn an image back into a few simple, editable shapes. Select an image and the Rasterize button becomes Trace to Vector. While tracing, the rest of the canvas dims and the top bar shows only the trace settings (Colors, Detail, Smoothness, Resolution, and No Background), the colors the shapes use, and a live preview. Press Enter to apply or Escape to cancel.
 * **Installed Fonts:** The text tool uses fonts installed on your computer, each with a standard fallback so the text still shows up on computers without that font.
 
 ![Screenshot of Vetch editor.](screenshot.png)

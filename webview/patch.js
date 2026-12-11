@@ -226,7 +226,8 @@ import {divideCurveAtMidpoint} from '../point-tools';`
 
     // ── paint-editor.jsx ──
     // Slow down zoom out from immediate 0.05 step, pass the Optimize and Save SVG handler to the component,
-    // and make Rasterize to Bitmap turn shapes into a high resolution image instead of entering bitmap mode
+    // and make Rasterize to Bitmap turn shapes into a high resolution image instead of entering bitmap mode.
+    // With just an image selected, the same button is Trace to Vector instead (see image-trace-session.js).
     patchFile(paintEditorPath, 'paint-editor.jsx', [
         [
             'zoomOnSelection(-PaintEditor.ZOOM_INCREMENT);',
@@ -235,7 +236,11 @@ import {divideCurveAtMidpoint} from '../point-tools';`
         [
             `import EyeDropperTool from '../helper/tools/eye-dropper';`,
             `import EyeDropperTool from '../helper/tools/eye-dropper';
-import {rasterizeItems} from '../helper/rasterize';`
+import {rasterizeItems} from '../helper/rasterize';
+import {
+    getTraceableImage, isTracingImage, startImageTrace, updateImageTrace, applyImageTrace, cancelImageTrace
+} from '../helper/image-trace-session';
+import {setImageTraceActive, setImageTracePalette, getImageTraceOptions} from '../reducers/image-trace';`
         ],
         [
             `            'handleZoomReset'
@@ -247,15 +252,45 @@ import {rasterizeItems} from '../helper/rasterize';`
         [
             `    handleSetSelectedItems () {`,
             `    handleRasterize () {
-        // pSVG: Rasterize the selection (or everything) into an image, staying in vector mode
-        rasterizeItems(this.handleSetSelectedItems, this.props.onUpdateImage);
+        // pSVG: Trace the selected image into shapes (pressed again while tracing, apply the trace), or else
+        // rasterize the selection (or everything) into an image, staying in vector mode
+        if (isTracingImage()) {
+            applyImageTrace();
+        } else if (getTraceableImage()) {
+            const started = startImageTrace(getImageTraceOptions(this.props.imageTrace), {
+                onUpdateImage: this.props.onUpdateImage,
+                setSelectedItems: this.handleSetSelectedItems,
+                onPreview: result => this.props.setImageTracePalette(result.palette),
+                onEnd: () => this.props.setImageTraceActive(false)
+            });
+            if (started) this.props.setImageTraceActive(true);
+        } else {
+            rasterizeItems(this.handleSetSelectedItems, this.props.onUpdateImage);
+        }
+    }
+    canTrace () {
+        return isVector(this.props.format) && (isTracingImage() || getTraceableImage() !== null);
+    }
+    syncImageTrace (prevProps) {
+        // pSVG: Trace again when the settings change, and stop tracing when the selection, tool or format does.
+        // (Zooming sets the same selection again, which shouldn't stop tracing.)
+        if (!isTracingImage()) return;
+        const before = prevProps.selectedItems || [];
+        const after = this.props.selectedItems || [];
+        const selectionChanged = before.length !== after.length || after.some((item, i) => item !== before[i]);
+        if (selectionChanged || this.props.mode !== prevProps.mode || this.props.format !== prevProps.format) {
+            cancelImageTrace();
+        } else if (this.props.imageTrace !== prevProps.imageTrace) {
+            updateImageTrace(getImageTraceOptions(this.props.imageTrace));
+        }
     }
     handleSetSelectedItems () {`
         ],
         [
             `                onUndo={this.props.onUndo}
                 onUpdateImage={this.props.onUpdateImage}`,
-            `                onOptimizeSvg={this.props.onOptimizeSvg}
+            `                canTrace={this.canTrace()}
+                onOptimizeSvg={this.props.onOptimizeSvg}
                 onRasterize={this.handleRasterize}
                 onUndo={this.props.onUndo}
                 onUpdateImage={this.props.onUpdateImage}`
@@ -263,7 +298,46 @@ import {rasterizeItems} from '../helper/rasterize';`
         [
             `    onKeyPress: PropTypes.func.isRequired,`,
             `    onKeyPress: PropTypes.func.isRequired,
-    onOptimizeSvg: PropTypes.func,`
+    onOptimizeSvg: PropTypes.func,
+    imageTrace: PropTypes.shape({
+        active: PropTypes.bool
+    }).isRequired,
+    selectedItems: PropTypes.arrayOf(PropTypes.instanceOf(paper.Item)),
+    setImageTraceActive: PropTypes.func.isRequired,
+    setImageTracePalette: PropTypes.func.isRequired,`
+        ],
+        [
+            `    componentDidUpdate (prevProps) {
+        if (this.props.isEyeDropping && !prevProps.isEyeDropping) {`,
+            `    componentDidUpdate (prevProps) {
+        this.syncImageTrace(prevProps);
+        if (this.props.isEyeDropping && !prevProps.isEyeDropping) {`
+        ],
+        [
+            `    previousTool: state.scratchPaint.color.eyeDropper.previousTool,
+    viewBounds: state.scratchPaint.viewBounds
+});`,
+            `    previousTool: state.scratchPaint.color.eyeDropper.previousTool,
+    viewBounds: state.scratchPaint.viewBounds,
+    imageTrace: state.scratchPaint.imageTrace,
+    selectedItems: state.scratchPaint.selectedItems
+});`
+        ],
+        [
+            `    updateViewBounds: matrix => {
+        dispatch(updateViewBounds(matrix));
+    }
+});`,
+            `    updateViewBounds: matrix => {
+        dispatch(updateViewBounds(matrix));
+    },
+    setImageTraceActive: active => {
+        dispatch(setImageTraceActive(active));
+    },
+    setImageTracePalette: palette => {
+        dispatch(setImageTracePalette(palette));
+    }
+});`
         ],
         // The squircle tool becomes the bitmap rectangle tool if the image is converted to a bitmap
         [
@@ -326,12 +400,22 @@ import {rasterizeItems} from '../helper/rasterize';`
 
     // ── paint-editor.jsx (component) ──
     // The hidden textarea used for text editing shouldn't get OS autocorrect/autocapitalize (macOS).
-    // Rename "Convert to Bitmap" and add an "Optimize and Save SVG" button to its left.
+    // Rename "Convert to Bitmap" and add an "Optimize and Save SVG" button to its left. With just an image
+    // selected, "Rasterize to Bitmap" becomes "Trace to Vector", and while tracing, the Trace to Vector bar covers
+    // the tools at the top (see image-trace-tools.jsx).
     patchFile(paintEditorComponentPath, 'paint-editor component', [
+        [
+            `                <div className={styles.editorContainerTop}>`,
+            `                <div className={classNames(styles.editorContainerTop, 'vetch-editor-top')}>
+                    <ImageTraceBar />`
+        ],
         [
             `import bitmapIcon from './icons/bitmap.svg';`,
             `import bitmapIcon from './icons/bitmap.svg';
-import optimizeIcon from './icons/optimize.svg';`
+import optimizeIcon from './icons/optimize.svg';
+import traceIcon from './icons/trace.svg';
+import rasterIcon from './icons/raster.svg';
+import ImageTraceBar from '../mode-tools/image-trace-tools.jsx';`
         ],
         [
             `    bitmap: {
@@ -340,6 +424,11 @@ import optimizeIcon from './icons/optimize.svg';`
         defaultMessage: 'Optimize and Save SVG',
         description: 'Label for button that removes unneeded data from the SVG file and saves it',
         id: 'paint.paintEditor.optimize'
+    },
+    trace: {
+        defaultMessage: 'Trace to Vector',
+        description: 'Label for button that turns the selected image into shapes',
+        id: 'paint.paintEditor.trace'
     },
     bitmap: {
         defaultMessage: 'Rasterize to Bitmap',`
@@ -379,12 +468,31 @@ import optimizeIcon from './icons/optimize.svg';`
                         </div>`
         ],
         [
-            `                                onClick={props.onSwitchToBitmap}`,
-            `                                onClick={props.onRasterize}`
+            `                                onClick={props.onSwitchToBitmap}
+                            >
+                                <img
+                                    className={styles.bitmapButtonIcon}
+                                    draggable={false}
+                                    src={bitmapIcon}
+                                />
+                                <span className={styles.buttonText}>
+                                    {intl.formatMessage(messages.bitmap)}
+                                </span>`,
+            `                                onClick={props.onRasterize}
+                            >
+                                <img
+                                    className={styles.bitmapButtonIcon}
+                                    draggable={false}
+                                    src={props.canTrace ? traceIcon : rasterIcon}
+                                />
+                                <span className={styles.buttonText}>
+                                    {intl.formatMessage(props.canTrace ? messages.trace : messages.bitmap)}
+                                </span>`
         ],
         [
             `    onSwitchToBitmap: PropTypes.func.isRequired,`,
-            `    onOptimizeSvg: PropTypes.func,
+            `    canTrace: PropTypes.bool,
+    onOptimizeSvg: PropTypes.func,
     onRasterize: PropTypes.func,
     onSwitchToBitmap: PropTypes.func.isRequired,`
         ],
@@ -444,12 +552,14 @@ import SquircleMode from '../../containers/squircle-mode.jsx';`
         [
             `import colorReducer from './color';`,
             `import colorReducer from './color';
-import cornerRadiusReducer from './corner-radius';`
+import cornerRadiusReducer from './corner-radius';
+import imageTraceReducer from './image-trace';`
         ],
         [
             `    color: colorReducer,`,
             `    color: colorReducer,
-    cornerRadius: cornerRadiusReducer,`
+    cornerRadius: cornerRadiusReducer,
+    imageTrace: imageTraceReducer,`
         ]
     ]);
 
@@ -1250,8 +1360,29 @@ import cornerRadiusIcon from './icons/corner-radius.svg';`
     ]);
 
     // ── update-image-hoc.jsx ──
-    // Prevent re-adding the workspace clip mask after every SVG export
+    // Prevent re-adding the workspace clip mask after every SVG export.
+    // Save the image being traced, not its Trace to Vector preview, in the file and the undo history.
     patchFile(updateImageHocPath, 'update-image-hoc.jsx', [
+        [
+            `import {performSnapshot} from '../helper/undo';`,
+            `import {performSnapshot} from '../helper/undo';
+import {suspendImageTracePreview, resumeImageTracePreview} from '../helper/image-trace-session';`
+        ],
+        [
+            `            const guideLayers = hideGuideLayers(true /* includeRaster */);`,
+            `            // pSVG: Put the image being traced back in place of its preview while saving
+            const tracePreview = suspendImageTracePreview();
+            const guideLayers = hideGuideLayers(true /* includeRaster */);`
+        ],
+        [
+            `            if (!skipSnapshot) {
+                performSnapshot(this.props.undoSnapshot, Formats.VECTOR);
+            }`,
+            `            if (!skipSnapshot) {
+                performSnapshot(this.props.undoSnapshot, Formats.VECTOR);
+            }
+            resumeImageTracePreview(tracePreview);`
+        ],
         [
             '            // Add back viewbox\n            if (workspaceMask) {\n                paper.project.activeLayer.addChild(workspaceMask);\n                workspaceMask.clipMask = true;\n            }',
             '            // pSVG: Don\'t re-add the workspace clip mask - allow unbounded canvas\n            // if (workspaceMask) {\n            //     paper.project.activeLayer.addChild(workspaceMask);\n            //     workspaceMask.clipMask = true;\n            // }'
@@ -1518,8 +1649,11 @@ const ColorButtonComponent = props => (`
     // ── Copy Vetch icons into scratch-paint icons dirs ──
     const iconsToCopy = {
         [fixedToolsIconsDir]: ['expand-stroke.svg', 'union.svg', 'subtract.svg', 'midpoint.svg'],
-        [modeToolsIconsDir]: ['cap-butt.svg', 'cap-round.svg', 'cap-square.svg', 'corner-radius.svg'],
-        [paintEditorIconsDir]: ['optimize.svg'],
+        [modeToolsIconsDir]: [
+            'cap-butt.svg', 'cap-round.svg', 'cap-square.svg', 'corner-radius.svg',
+            'trace-remove-background.svg', 'trace-cancel.svg', 'trace-apply.svg'
+        ],
+        [paintEditorIconsDir]: ['optimize.svg', 'trace.svg', 'raster.svg'],
         [roundedRectIconsDir]: ['squircle.svg']
     };
     for (const [dir, icons] of Object.entries(iconsToCopy)) {
@@ -1537,6 +1671,10 @@ const ColorButtonComponent = props => (`
         'boolean-tools.js': 'helper/boolean-tools.js', // Expand, Union and Subtract
         'point-tools.js': 'helper/point-tools.js', // Midpoint and line caps
         'rasterize.js': 'helper/rasterize.js', // Rasterize to Bitmap
+        'image-trace.js': 'helper/image-trace.js', // Trace to Vector: the tracer
+        'image-trace-session.js': 'helper/image-trace-session.js', // Trace to Vector: preview, apply, cancel
+        'image-trace-reducer.js': 'reducers/image-trace.js', // Trace to Vector: settings
+        'image-trace-tools.jsx': 'components/mode-tools/image-trace-tools.jsx', // Trace to Vector: the top bar
         'corner-radius.js': 'helper/corner-radius.js',
         'corner-radius-reducer.js': 'reducers/corner-radius.js',
         'squircle-tool.js': 'helper/tools/squircle-tool.js',

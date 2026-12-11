@@ -23,7 +23,13 @@ export default {
     module: {
         rules: [
             {
+                // import source from './file.js?raw' gives the file's text, e.g. to start a Web Worker from it
+                resourceQuery: /raw/,
+                type: 'asset/source'
+            },
+            {
                 test: /\.(js|jsx)$/,
+                resourceQuery: { not: [/raw/] },
                 exclude: /node_modules\/(?!scratch-paint\/)/,
                 use: {
                     loader: 'babel-loader',
