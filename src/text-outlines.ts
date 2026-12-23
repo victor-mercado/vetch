@@ -244,6 +244,13 @@ async function readFace(
 
 const openFonts = new Map<string, Font | null>();
 
+// Fonts imported into Vetch (custom-fonts.ts), by lowercase family name. They come first, like in the editor.
+let importedFonts = new Map<string, string>();
+
+export function setImportedFonts(fonts: { family: string; file: string }[]) {
+    importedFonts = new Map(fonts.map(font => [font.family.toLowerCase(), font.file]));
+}
+
 function openFace(face: Face): Font | null {
     const key = `${face.file}#${face.postscriptName}`;
     if (!openFonts.has(key)) {
@@ -284,9 +291,14 @@ async function candidateFonts(fontFamily: string, fontWeight: string | number): 
     names.push(...GENERIC_FONTS[platform]['sans-serif'], ...FALLBACK_FONTS[platform]);
     const fonts: Font[] = [];
     for (const name of names) {
+        const importedFile = importedFonts.get(name.toLowerCase());
         const faces = index.get(name.toLowerCase());
-        if (!faces) {continue;}
-        const font = openFace(pickFace(faces, weight));
+        let font: Font | null = null;
+        if (importedFile) {
+            font = openFace({ file: importedFile, postscriptName: '', inCollection: false, weight: 400, italic: false });
+        } else if (faces) {
+            font = openFace(pickFace(faces, weight));
+        }
         if (font && !fonts.includes(font)) {fonts.push(font);}
     }
     return fonts;

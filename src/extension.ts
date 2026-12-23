@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { Config } from 'svgo' with { 'resolution-mode': 'import' };
 import { getTextOutlines } from './text-outlines';
+import { CustomFonts } from './custom-fonts';
 
 // SVGO is an ES module that also ships a CommonJS build, which require() loads
 const { optimize } = require('svgo') as typeof import('svgo', { with: { 'resolution-mode': 'import' } });
@@ -81,7 +82,11 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
     // could lose some of the updates.
     private readonly settings: Record<string, unknown>;
 
+    // Fonts imported into Vetch, shared by every editor
+    private readonly customFonts: CustomFonts;
+
     constructor(private readonly context: vscode.ExtensionContext) {
+        this.customFonts = new CustomFonts(context);
         const state = context.globalState;
         // Settings saved by Vetch 1.0 under separate keys
         const legacyCamera = [state.get('vetch.cameraZoom'), state.get('vetch.cameraX'), state.get('vetch.cameraY')];
@@ -98,6 +103,13 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
         return { ...this.settings };
     }
 
+    // Tell every open editor which fonts are imported
+    private sendFontsToAll() {
+        for (const webview of this.webviews) {
+            webview.postMessage({ type: 'fonts', fonts: this.customFonts.forWebview(webview) });
+        }
+    }
+
     private saveSetting(name: string, value: unknown) {
         this.settings[name] = value;
         this.context.globalState.update('vetch.settings', this.settings);
@@ -111,7 +123,7 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
         // Setup initial content for the webview
         webviewPanel.webview.options = {
             enableScripts: true,
-            localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'webview', 'dist')]
+            localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'webview', 'dist'), this.customFonts.folder]
         };
 
         webviewPanel.webview.html = this.getHtmlForWebview(webviewPanel.webview);
@@ -157,7 +169,19 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
                     // VS Code reloads a webview whenever its tab is shown again, so always send the
                     // latest shared settings rather than relying on the ones embedded in the page
                     webviewPanel.webview.postMessage({ type: 'settings', settings: this.getSettings() });
+                    // The fonts before the image, so text in them can show right away
+                    webviewPanel.webview.postMessage({ type: 'fonts', fonts: this.customFonts.forWebview(webviewPanel.webview) });
                     updateWebview();
+                    return;
+                case 'importFonts':
+                    if (await this.customFonts.import()) {
+                        this.sendFontsToAll();
+                    }
+                    return;
+                case 'deleteFont':
+                    if (await this.customFonts.delete(e.id)) {
+                        this.sendFontsToAll();
+                    }
                     return;
                 case 'saveSetting':
                     if (!Object.prototype.hasOwnProperty.call(SHARED_SETTINGS, e.setting)) {

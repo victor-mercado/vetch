@@ -15,6 +15,8 @@ import paintReducer from 'scratch-paint/src/reducers/scratch-paint-reducer';
 import { updateViewBounds } from 'scratch-paint/src/reducers/view-bounds';
 import { CENTER, resizeCrosshair, setWorkspaceBounds } from 'scratch-paint/src/helper/view';
 import { getEditorState, applyEditorState } from './editor-state.js';
+import { setImportedFonts } from 'scratch-paint/src/lib/custom-fonts.js';
+import FontManager from './FontManager.jsx';
 
 // Share the editor state (tool, colors, sizes) with the other open Vetch editors whenever it changes.
 // Sharing starts once this editor has received the shared state, so its defaults never overwrite it.
@@ -149,6 +151,9 @@ function App() {
       const message = event.data;
       if (message.type === 'settings') {
         applySettings(message.settings || {});
+      } else if (message.type === 'fonts') {
+        // Fonts imported into Vetch (see custom-fonts.js)
+        setImportedFonts(message.fonts || []);
       } else if (message.type === 'update') {
         let text = message.text?.trim() ? message.text : emptySvg;
 
@@ -358,6 +363,7 @@ function App() {
           onUpdateImage={handleUpdateImage}
         />
       </div>
+      <FontManager />
     </Provider>
   );
 }

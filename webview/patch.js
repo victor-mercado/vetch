@@ -1340,16 +1340,14 @@ import vectorizeTextIcon from './icons/vectorize-text.svg';`
     ]);
 
     // ── font-dropdown.jsx (component + container) ──
-    // List the installed fonts, each shown in its own font, instead of a fixed button per Scratch font
+    // List the installed fonts and the fonts imported into Vetch, each shown in its own font, instead of a fixed
+    // button per Scratch font; then "Add more fonts...", which opens the font manager (FontManager.jsx)
     patchFile(fontDropdownPath, 'font-dropdown.jsx', [
-        [
-            `import Fonts from '../../lib/fonts';`,
-            `import {FONTS} from '../../lib/fonts';`
-        ],
+        [/import Fonts from '\.\.\/\.\.\/lib\/fonts';\n/, ''],
         [
             /<InputGroup className=\{styles\.modContextMenu\}>[\s\S]*?\n {12}<\/InputGroup>/,
             `<InputGroup className={styles.modContextMenu}>
-                {FONTS.map(font => (
+                {props.fonts.map(font => (
                     <Button
                         className={classNames(styles.modMenuItem)}
                         key={font.family}
@@ -1361,6 +1359,12 @@ import vectorizeTextIcon from './icons/vectorize-text.svg';`
                         </span>
                     </Button>
                 ))}
+                <Button
+                    className={classNames(styles.modMenuItem, 'vetch-font-menu-more')}
+                    onClick={props.onAddFonts}
+                >
+                    <span>Add more fonts...</span>
+                </Button>
             </InputGroup>`
         ],
         [
@@ -1376,13 +1380,19 @@ import vectorizeTextIcon from './icons/vectorize-text.svg';`
         ],
         [
             /    onHoverChinese: PropTypes\.func,\n[\s\S]*?    onHoverSerif: PropTypes\.func,\n/,
-            `    onHoverFont: PropTypes.func.isRequired,\n`
+            `    fonts: PropTypes.arrayOf(PropTypes.shape({
+        family: PropTypes.string,
+        name: PropTypes.string
+    })).isRequired,
+    onAddFonts: PropTypes.func.isRequired,
+    onHoverFont: PropTypes.func.isRequired,\n`
         ]
     ]);
     patchFile(fontDropdownContainerPath, 'font-dropdown container', [
         [
             `import Fonts from '../lib/fonts';`,
-            `import {getFontName} from '../lib/fonts';`
+            `import {FONTS, getFontName} from '../lib/fonts';
+import {getCustomFontsState, subscribeToCustomFonts, openFontManager} from '../lib/custom-fonts';`
         ],
         [
             /import styles from '\.\.\/components\/font-dropdown\/font-dropdown\.css';\n/,
@@ -1390,21 +1400,35 @@ import vectorizeTextIcon from './icons/vectorize-text.svg';`
         ],
         [
             /            'getFontStyle',\n            'getFontName',\n[\s\S]*?            'handleChangeFontKorean',\n/,
-            `            'handleHoverFont',\n`
+            `            'handleHoverFont',\n            'handleAddFonts',\n`
         ],
         [
             /    getFontStyle \(font\) \{[\s\S]*?\n    handleChoose \(\) \{/,
-            `    handleHoverFont (font) {
+            `    componentDidMount () {
+        // pSVG: Follow the fonts imported into Vetch
+        this.unsubscribeFromFonts = subscribeToCustomFonts(() => this.forceUpdate());
+    }
+    componentWillUnmount () {
+        this.unsubscribeFromFonts();
+    }
+    handleHoverFont (font) {
         // pSVG: Preview each font while hovering it
         if (this.dropDown.isOpen()) {
             this.props.changeFont(font);
         }
     }
+    handleAddFonts () {
+        // pSVG: Add more fonts...: put back the font from before the menu opened, and open the font manager
+        if (this.dropDown.isOpen()) {
+            this.handleClickOutsideDropdown({stopPropagation () {}});
+        }
+        openFontManager();
+    }
     handleChoose () {`
         ],
         [
             /                getFontName=\{this\.getFontName\}\n                getFontStyle=\{this\.getFontStyle\}\n/,
-            `                getFontName={getFontName}\n`
+            `                fonts={[...FONTS, ...getCustomFontsState().fonts]}\n                getFontName={getFontName}\n                onAddFonts={this.handleAddFonts}\n`
         ],
         [
             /                onHoverChinese=\{this\.handleChangeFontChinese\}\n[\s\S]*?                onHoverSerif=\{this\.handleChangeFontSerif\}\n/,
@@ -1748,6 +1772,7 @@ const ColorButtonComponent = props => (`
         'image-trace-reducer.js': 'reducers/image-trace.js', // Trace to Vector: settings
         'image-trace-tools.jsx': 'components/mode-tools/image-trace-tools.jsx', // Trace to Vector: the top bar
         'vectorize-text.js': 'helper/vectorize-text.js', // Vectorize Text
+        'custom-fonts.js': 'lib/custom-fonts.js', // Fonts imported into Vetch
         'corner-radius.js': 'helper/corner-radius.js',
         'corner-radius-reducer.js': 'reducers/corner-radius.js',
         'squircle-tool.js': 'helper/tools/squircle-tool.js',
