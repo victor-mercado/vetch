@@ -4,7 +4,7 @@
   "displayName": "Vetch SVG Editor",
   "description": "Edit SVGs with powerful features and an easy interface.",
   "icon": "icon.png",
-  "version": "2.0.2",
+  "version": "3.0.0",
   "license": "AGPL-3.0",
   "repository": {
     "type": "git",
@@ -14,8 +14,18 @@
     "vscode": "^1.107.0"
   },
   "categories": [
-    "Other"
+    "Visualization"
   ],
+  "keywords": [
+    "svg",
+    "vector",
+    "editor",
+    "drawing",
+    "graphics"
+  ],
+  "bugs": {
+    "url": "https://github.com/victor-mercado/vetch/issues"
+  },
   "contributes": {
     "customEditors": [
       {
@@ -32,7 +42,7 @@
   },
   "main": "./dist/extension.js",
   "scripts": {
-    "vscode:prepublish": "npm run package",
+    "vscode:prepublish": "npm --prefix webview run build && npm run package",
     "compile": "webpack",
     "watch": "webpack --watch",
     "package": "webpack --mode production --devtool hidden-source-map",

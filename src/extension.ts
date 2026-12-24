@@ -271,7 +271,9 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
         const changeDocumentSubscription = vscode.workspace.onDidChangeTextDocument(e => {
             // Saving fires a change with no content changes (only the dirty state changed); nothing to reload
             if (e.document.uri.toString() === document.uri.toString() && e.contentChanges.length > 0) {
-                if (isUpdatingFromWebview) return;
+                if (isUpdatingFromWebview) {
+                    return;
+                }
                 updateWebview();
             }
         });
@@ -445,9 +447,7 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
         return vscode.workspace.applyEdit(edit);
     }
 
-    // Generate the HTML that loads our Vite build
-    // Generate the HTML that loads our Vite build
-    // Generate the HTML that loads our Vite build
+    // Generate the HTML that loads the webview build
     private getHtmlForWebview(webview: vscode.Webview): string {
         const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'webview', 'dist', 'assets', 'index.js'));
         const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'webview', 'dist', 'assets', 'index.css'));
@@ -461,7 +461,7 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
                 <meta charset="UTF-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1.0">
                 <link href="${styleUri}" rel="stylesheet">
-                <title>Scratch SVG Editor</title>
+                <title>Vetch SVG Editor</title>
                 <style>
                     body, html { margin: 0; padding: 0; height: 100vh; overflow: hidden; background-color: #1e1e1e; }
                 </style>

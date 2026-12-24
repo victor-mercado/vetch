@@ -1,6 +1,5 @@
 # Vetch by MarbleStack
 
-[![Version](https://img.shields.io/visual-studio-marketplace/v/MarbleStack.vetch?color=blue&label=Version)](https://marketplace.visualstudio.com/items?itemName=MarbleStack.vetch)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Buy Me A Coffee](https://img.shields.io/badge/Support-Buy_Me_A_Coffee-FFDD00?logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/marblestack)
 
@@ -11,10 +10,9 @@ Install it on [Open VSX Registry](https://open-vsx.org/extension/MarbleStack/vet
 ## Features
 
 * **Fully Visual SVG Editing:** No need to manually edit tags; just draw, drag, and drop like a normal human being.
-* **Familiar Interface:** Utilizes the intuitive and simple Scratch 3.0 vector paint editor as a base with more powerful features listed below.
-* **Geometry Tools:** Includes the essential tools of Select, Reshape, Brush, Erase, Fill, Text, Line, Ellipse, Rectangle, and Squircle.
-* **Transformation Tools:** Includes the essential tools to move, scale, rotate, flip, center, and layer.
-* **Editor Tools:** Includes the essential tools to modify colors, gradients, copy/paste, undo/redo, group/ungroup.
+* **Geometry Tools:** Includes the essential tools of Select, Reshape, Brush, Erase, Fill, Text, Line, and more.
+* **Transformation Tools:** Includes the essential tools to move, scale, rotate, flip, center, layer, and more.
+* **Editor Tools:** Includes the essential tools to modify colors, gradients, copy/paste, undo/redo, group/ungroup, and more.
 
 
 * **Massive Canvas:** Easily adjust, scale, skew, rotate, and move elements around without boundaries.
@@ -23,17 +21,12 @@ Install it on [Open VSX Registry](https://open-vsx.org/extension/MarbleStack/vet
 * **Opacity and HEX Sliders:** Adjust the opacity and HEX values of selected shapes using the color picker.
 * **Dark/Light Canvas Toggle:** Toggle between a light and dark canvas to make editing easier depending on your color schemes.
 * **Snapping:** Switch between freehand mode and snapping mode to easily align shapes, points, and curve handles.
-* **Options:** Click the sliders button next to the magnet for the Options popup, with tabs for Snapping and Onion Skinning; it opens on the tab you used last. In Snapping, choose what snapping snaps to (the page's center, axes, edges and corners, or other shapes' centers, midlines, edges, corners and points), which parts of the selection snap, which actions snap (moving, resizing, editing points), the snapping distance and the guide color. Settings are shared by every editor.
-* **Onion Skinning:** See other frames of an animation faded around the one you're drawing, like in TurboWarp. Turn it on with the onion button next to the magnet (or press O), and set it up in the Onion Skinning tab of the Options popup: where frames come from (open SVG tabs in tab order, SVGs in the same folder by name, or your own list of pictures and SVGs; Auto uses open tabs, or the folder if no other SVG is open), how many previous and next frames, their opacity and how much it drops for each frame further away, Merge or Tint (with colors for previous and next frames), in front of or behind the drawing, and Wrap around for looping animations. The tab shows which files you're seeing, and frames update live as they're edited in other tabs or change on disk. Frames line up by their origins. Onion skins are never saved or selectable.
-* **Reference Image:** In the Onion Skinning tab, choose or Shift-drag in a picture or SVG to show under the drawing in every editor, for tracing, with its own opacity, position, and size. It isn't saved in your SVGs.
-* **Shared or Separate Camera:** Each editor starts where you last left the view in any editor. Turn off the camera button next to the canvas background button to give an editor its own view instead, which stays where you left it. New editors start with the choice of the last one you used.
-* **View Position and Zoom Fields:** The fields under the canvas show the point at the center of the view (in pixels from the image's origin, with right and up positive) and the zoom, which goes from 1% to 15,000,000,000%. Type in them to move or zoom the view, or use the up and down arrow keys. Zooming with Ctrl/Cmd and the scroll wheel goes at the same pace at any zoom. When the editor is narrow, the buttons on the left show only their icons, and the position fields hide if there still isn't room.
+* **Onion Skinning:** See other SVGs on the canvas to create animations with other layers, with extensive options to customize your experience.
 * **Copy/Pasting Between Editors:** Copy and paste between open Vetch instances to easily transfer graphics.
-* **Paste and Drop Images and SVGs:** Paste images (PNG, JPEG, GIF, WebP and more) and SVGs copied from other apps, or SVG code. With Ctrl/Cmd+V, what you paste follows the cursor, half see-through, until you click to place it (Enter places it where it is, Escape cancels). With the Paste button, it's placed at the center of the view. Hold Shift while dragging image or SVG files from your computer or VS Code's Explorer to drop them in at the center of the view. Images keep their size: one image pixel is one SVG pixel.
-* **Transfer between Vetch and Scratch:** Transformation offsets from the origin and preserved between Vetch and Scratch.
+* **Paste and Drop Images and SVGs:** Paste images (PNG, JPEG, GIF, WebP and more) and SVGs copied from other apps.
 * **Quick Transforms:** Press G, then X or Y and type a distance to move the selection, R and type an angle to rotate it, or S and type a percentage to scale it from its center. Works on shapes and on selected points.
-* **Precise Curves:** Select a curved point to type its Curve Angle and the lengths of its two handles. Hover a length to see which handle it changes.
-* **Keyboard Shortcuts:** Switch tools with V, A, B, E, F, T, L, C, and R, press S to turn snapping on or off, O to turn onion skinning on or off, and press P to toggle the selected points between curved and pointed. Each tool's key is shown in the corner of its button.
+* **Precise Curves:** Select a curved point to type its Curve Angle and the lengths of its two handles.
+* **Keyboard Shortcuts:** Switch tools with V, A, B, E, F, T, L, C, and R, press S to turn snapping on or off, O to turn onion skinning on or off, and press P to toggle the selected points between curved and pointed.
 * **Shared Settings:** Your tool, colors, sizes, and view carry over between open Vetch editors.
 
 
@@ -41,14 +34,14 @@ Install it on [Open VSX Registry](https://open-vsx.org/extension/MarbleStack/vet
 * **Expand Stroke:** Use the expand stroke tool to solidify outlines and edit them as geometric shapes.
 * **Squircle Tool:** Draw rectangles with rounded corners, then change the corner radius of any shape's corners (or just the corners at the selected points) from the toolbar.
 * **Midpoint Tool:** Add a point exactly halfway between two selected points, or Shift-click an outline to add a centered point.
-* **Line Caps:** Give lines butt, round, or square ends. Expand Stroke keeps the cap style.
+* **Line Caps:** Give lines butt, round, or square ends.
 * **Optimize:** Shrink the file by removing unneeded data and save it in one click.
-* **Rasterize:** Turn shapes into a flat image inside the SVG.
-* **Image Colors and Outlines:** Select an image and use Fill to recolor it: Color turns its colors around the color wheel, Saturation and Brightness leave it as it is at 50 (lower for gray or darker, higher for more vivid or lighter), and Opacity fades it out. Outline draws a line around the image's visible shape, like a sticker. The image itself isn't changed, so you can adjust it again anytime; the SVG uses a filter, so it looks the same everywhere. Gradients don't apply to images, so the gradient buttons are off while one is selected, and an image's outline can't be expanded. Trace to Vector traces the image as it looks, with its colors and outline.
-* **Trace to Vector:** Turn an image back into a few simple, editable shapes. Select an image and the Rasterize button becomes Trace to Vector. While tracing, the rest of the canvas dims and the top bar shows only the trace settings (Colors, Detail, Smoothness, Resolution, and No Background), the colors the shapes use, and a live preview. Press Enter to apply or Escape to cancel.
-* **Installed Fonts:** The text tool uses fonts installed on your computer, each with a standard fallback so the text still shows up on computers without that font.
-* **Import Fonts:** Choose **Add more fonts...** at the bottom of the font menu to import your own .ttf or .otf fonts, or delete ones you've imported. Imported fonts are kept in Vetch and show up in every editor. Text in them shows only where the font is installed, so use Vectorize Text to make it look the same everywhere.
-* **Vectorize Text:** Turn text into shapes of its letters, read from the fonts installed on your computer, so it looks the same everywhere and each letter can be reshaped. Click Vectorize next to the font in the text tool, or in the select tool with text selected.
+* **Rasterize:** Turn selected shapes or the entire asset into a flat image inside the SVG.
+* **Image Colors and Outlines:** Select an image and adjust the fill to recolor it.
+* **Trace to Vector:** Turn an image back into simple, editable shapes. Raster graphics can be converted to vector graphics with this useful tool.
+* **Installed Fonts:** The text tool uses fonts installed on your computer, with the option to convert them into vectors so they work on all devices.
+* **Import Fonts:** Import your own .ttf or .otf fonts to type with.
+* **Vectorize Text:** Turn text into shapes of its letters, so text looks the same everywhere with each letter reshapable.
 
 ![Screenshot of Vetch editor.](screenshot.png)
 
