@@ -19,6 +19,7 @@ import { getEditorState, applyEditorState } from './editor-state.js';
 import { setImportedFonts } from 'scratch-paint/src/lib/custom-fonts.js';
 import FontManager from './FontManager.jsx';
 import SnapSettings from './SnapSettings.jsx';
+import { initOnionSkins } from './onion-skin.js';
 import { isCameraLinked, subscribeToCameraLink, getOwnCamera, setOwnCamera } from './camera-link.js';
 
 // Share the editor state (tool, colors, sizes) with the other open Vetch editors whenever it changes.
@@ -146,6 +147,8 @@ Promise.all([
   }
 });
 disablePasteOffsetSetup(createAdapter(rawStore, "disablePasteOffset")).catch(console.error);
+// Onion skinning: the frames and reference image around the drawing (onion-skin.js)
+initOnionSkins(rawStore);
 // The snapping addon shows the canvas once its background is set (see paint-snap/ui.js). In case it can't, the
 // canvas shows anyway after a few seconds.
 setTimeout(() => document.body.classList.add('vetch-canvas-ready'), 3000);

@@ -453,12 +453,16 @@ const pasteData = async (data, {follow, externalOnly = false}) => {
     }
 };
 
+// Pastes and drops in a popup (the options, the fonts) stay there
+const inPopup = target => target instanceof Element && !!target.closest('.vetch-modal-backdrop');
+
 const isTextField = target => target instanceof HTMLTextAreaElement ||
     (target instanceof HTMLElement && target.isContentEditable) ||
     (target instanceof HTMLInputElement && target.type !== 'number');
 
 const handlePasteEvent = event => {
     const target = event.target;
+    if (inPopup(target)) return;
     let fromKeyboard = keyboardPasteTimer !== null;
     const data = readDataTransfer(event.clipboardData);
     if (fromKeyboard && target instanceof HTMLElement && (isTextField(target) || target.type === 'number')) {
@@ -510,14 +514,14 @@ const pasteFromButton = async () => {
 };
 
 const handleDragOver = event => {
-    if (!canDrop(event.dataTransfer)) return;
+    if (inPopup(event.target) || !canDrop(event.dataTransfer)) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
 };
 
 const handleDrop = async event => {
     const dataTransfer = event.dataTransfer;
-    if (!canDrop(dataTransfer)) return;
+    if (inPopup(event.target) || !canDrop(dataTransfer)) return;
     event.preventDefault();
     const data = readDataTransfer(dataTransfer);
     if (data.files.length === 0) data.files = await readLinkedFiles(readUriList(dataTransfer));

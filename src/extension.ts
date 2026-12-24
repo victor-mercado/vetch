@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { Config } from 'svgo' with { 'resolution-mode': 'import' };
 import { getTextOutlines } from './text-outlines';
 import { CustomFonts } from './custom-fonts';
+import { OnionSkins, OnionSettings, PICTURE_FILTERS, FRAME_TYPES, MAX_FRAME_SIZE, extensionOfName, isPicture } from './onion';
 
 // SVGO is an ES module that also ships a CommonJS build, which require() loads
 const { optimize } = require('svgo') as typeof import('svgo', { with: { 'resolution-mode': 'import' } });
@@ -9,17 +10,25 @@ const { optimize } = require('svgo') as typeof import('svgo', { with: { 'resolut
 // Settings shared by every Vetch editor and their defaults. `camera` is where the last active editor's
 // view was; `editorState` is its tool, colors and sizes; `snapSettings` is what snapping snaps to and from
 // (set in the snap settings popup; the editor fills in its defaults). `cameraLinked` is whether the last editor
-// used had its camera button on; each editor keeps its own choice, and new ones start with this.
+// used had its camera button on; each editor keeps its own choice, and new ones start with this. `onionSkin` is onion
+// skinning (on/off, which frames and how they look; the editor fills in its defaults), `referenceImage` the picture
+// shown under every editor ({ name, file in the reference folder, opacity, x, y, scale, visible }), and
+// `optionsTab` the tab the options popup opens on.
 const SHARED_SETTINGS: Record<string, unknown> = {
     snapOn: true,
     snapSettings: null,
     isDarkMode: false,
     camera: null,
     cameraLinked: true,
-    editorState: null
+    editorState: null,
+    onionSkin: null,
+    referenceImage: null,
+    optionsTab: 'snapping'
 };
 // Settings that are passed on to the other open editors as soon as they change
-const LIVE_SETTINGS = new Set(['snapOn', 'snapSettings', 'isDarkMode', 'editorState']);
+const LIVE_SETTINGS = new Set([
+    'snapOn', 'snapSettings', 'isDarkMode', 'editorState', 'onionSkin', 'referenceImage', 'optionsTab'
+]);
 
 // Vetch keeps the image's origin (its rotation center in Scratch) in a comment after </svg>
 const ROTATION_CENTER = /<!--rotationCenter:-?[\d.]+:-?[\d.]+-->/;
@@ -110,6 +119,7 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
 
     public static register(context: vscode.ExtensionContext): vscode.Disposable {
         const provider = new ScratchEditorProvider(context);
+        context.subscriptions.push(provider.onion);
         return vscode.window.registerCustomEditorProvider(ScratchEditorProvider.viewType, provider);
     }
 
@@ -127,6 +137,9 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
     // Fonts imported into Vetch, shared by every editor
     private readonly customFonts: CustomFonts;
 
+    // Each editor's onion skin frames, and the reference image
+    readonly onion: OnionSkins;
+
     constructor(private readonly context: vscode.ExtensionContext) {
         this.customFonts = new CustomFonts(context);
         const state = context.globalState;
@@ -139,6 +152,68 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
                 { zoom: legacyCamera[0], x: legacyCamera[1], y: legacyCamera[2] } : null
         };
         this.settings = { ...SHARED_SETTINGS, ...legacy, ...state.get<Record<string, unknown>>('vetch.settings', {}) };
+        this.onion = new OnionSkins(context, () => ({ ...(this.settings.onionSkin as OnionSettings | null) }));
+    }
+
+    // Change a shared setting from here (not from an editor): every editor is told
+    private setSharedSetting(name: string, value: unknown) {
+        this.saveSetting(name, value);
+        for (const webview of this.webviews) {
+            webview.postMessage({ type: 'settings', settings: { [name]: value } });
+        }
+        if (name === 'onionSkin') {
+            this.onion.settingsChanged();
+        }
+    }
+
+    // Add files to the onion skin frames list
+    private addOnionFrames(uris: vscode.Uri[]) {
+        const settings = { ...(this.settings.onionSkin as OnionSettings | null) };
+        const list = [...(settings.list || [])];
+        for (const uri of uris) {
+            if (isPicture(uri) && !list.includes(uri.toString())) {
+                list.push(uri.toString());
+            }
+        }
+        this.setSharedSetting('onionSkin', { ...settings, list });
+    }
+
+    // Keep a copy of a picture or SVG as the reference image (replacing the last one), placed back at the origin
+    private async setReferenceImage(name: string, data: Uint8Array) {
+        if (!FRAME_TYPES[extensionOfName(name)]) {
+            vscode.window.showWarningMessage(`Vetch can't use ${name} as a reference image: choose a picture or an SVG.`);
+            return;
+        }
+        if (data.byteLength > MAX_FRAME_SIZE) {
+            vscode.window.showWarningMessage(`Vetch can't use ${name} as a reference image: it's larger than 20 MB.`);
+            return;
+        }
+        const folder = this.onion.referenceFolder;
+        await vscode.workspace.fs.createDirectory(folder);
+        for (const [file] of await vscode.workspace.fs.readDirectory(folder)) {
+            await vscode.workspace.fs.delete(vscode.Uri.joinPath(folder, file));
+        }
+        const file = `reference-${Date.now()}.${extensionOfName(name)}`;
+        await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(folder, file), data);
+        const previous = (this.settings.referenceImage || {}) as Record<string, unknown>;
+        this.setSharedSetting('referenceImage', {
+            opacity: previous.opacity ?? 50,
+            visible: previous.visible ?? true,
+            x: 0,
+            y: 0,
+            scale: 100,
+            name,
+            file
+        });
+    }
+
+    private async removeReferenceImage() {
+        try {
+            await vscode.workspace.fs.delete(this.onion.referenceFolder, { recursive: true });
+        } catch {
+            // Already gone
+        }
+        this.setSharedSetting('referenceImage', null);
     }
 
     private getSettings(): Record<string, unknown> {
@@ -165,7 +240,11 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
         // Setup initial content for the webview
         webviewPanel.webview.options = {
             enableScripts: true,
-            localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'webview', 'dist'), this.customFonts.folder]
+            localResourceRoots: [
+                vscode.Uri.joinPath(this.context.extensionUri, 'webview', 'dist'),
+                this.customFonts.folder,
+                this.onion.referenceFolder
+            ]
         };
 
         webviewPanel.webview.html = this.getHtmlForWebview(webviewPanel.webview);
@@ -198,9 +277,11 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
         });
 
         this.webviews.add(webviewPanel.webview);
+        const onionRegistration = this.onion.add(document, webviewPanel.webview);
 
         webviewPanel.onDidDispose(() => {
             changeDocumentSubscription.dispose();
+            onionRegistration.dispose();
             this.webviews.delete(webviewPanel.webview);
         });
 
@@ -214,6 +295,12 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
                     // The fonts before the image, so text in them can show right away
                     webviewPanel.webview.postMessage({ type: 'fonts', fonts: this.customFonts.forWebview(webviewPanel.webview) });
                     updateWebview();
+                    // Where the reference image is kept, and this editor's onion skin frames
+                    webviewPanel.webview.postMessage({
+                        type: 'onionReferenceBase',
+                        url: webviewPanel.webview.asWebviewUri(this.onion.referenceFolder).toString()
+                    });
+                    this.onion.resend(webviewPanel.webview);
                     return;
                 case 'importFonts':
                     if (await this.customFonts.import()) {
@@ -237,6 +324,51 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
                             }
                         }
                     }
+                    if (e.setting === 'onionSkin') {
+                        this.onion.settingsChanged();
+                    }
+                    return;
+                case 'chooseOnionFrames': {
+                    const uris = await vscode.window.showOpenDialog({
+                        canSelectMany: true,
+                        filters: PICTURE_FILTERS,
+                        openLabel: 'Add Frames'
+                    });
+                    if (uris) {
+                        this.addOnionFrames(uris);
+                    }
+                    return;
+                }
+                case 'addOnionFrames':
+                    this.addOnionFrames((Array.isArray(e.uris) ? e.uris : []).flatMap((value: unknown) => {
+                        try {
+                            return [vscode.Uri.parse(String(value), true)];
+                        } catch {
+                            return [];
+                        }
+                    }));
+                    return;
+                case 'chooseReferenceImage': {
+                    const uris = await vscode.window.showOpenDialog({ filters: PICTURE_FILTERS, openLabel: 'Use as Reference' });
+                    if (uris?.[0]) {
+                        await this.setReferenceImage(uris[0].path.split('/').pop() || 'image', await vscode.workspace.fs.readFile(uris[0]));
+                    }
+                    return;
+                }
+                case 'setReferenceImage':
+                    try {
+                        if (typeof e.uri === 'string') {
+                            const uri = vscode.Uri.parse(e.uri, true);
+                            await this.setReferenceImage(uri.path.split('/').pop() || 'image', await vscode.workspace.fs.readFile(uri));
+                        } else if (typeof e.data === 'string') {
+                            await this.setReferenceImage(String(e.name || 'image'), Buffer.from(e.data, 'base64'));
+                        }
+                    } catch (err) {
+                        vscode.window.showErrorMessage(`Vetch couldn't use that reference image: ${err instanceof Error ? err.message : err}`);
+                    }
+                    return;
+                case 'removeReferenceImage':
+                    await this.removeReferenceImage();
                     return;
                 case 'edit':
                     await queueDocumentChange(async () => {

@@ -7,6 +7,9 @@ import snapSettingsIcon from "../../icons/snap-settings.svg";
 import cameraLinkedIcon from "../../icons/camera-linked.svg";
 import cameraUnlinkedIcon from "../../icons/camera-unlinked.svg";
 import { isCameraLinked, setCameraLinked, subscribeToCameraLink } from "../../camera-link.js";
+import onionOnIcon from "../../icons/onion-on.svg";
+import onionOffIcon from "../../icons/onion-off.svg";
+import { getOnionState, subscribeToOnion, toggleOnion } from "../../onion-state.js";
 import canvasDarkIcon from "../../icons/canvas-dark.svg";
 import canvasLightIcon from "../../icons/canvas-light.svg";
 
@@ -25,7 +28,8 @@ export function initUI({ addon, msg }) {
     return el;
   };
 
-  // Under the canvas, left of the zoom buttons: the magnet and the snap settings, then the canvas background
+  // Under the canvas, left of the zoom buttons: the magnet, onion skinning and the options popup, then the camera
+  // and the canvas background
   const snapGroup = createGroup();
   const canvasGroup = createGroup();
   addon.tab.displayNoneWhileDisabled(snapGroup);
@@ -74,10 +78,27 @@ export function initUI({ addon, msg }) {
   toggleButton.dataset.enabled = snapOn;
   snapGroup.appendChild(toggleButton);
 
-  // Opens the snap settings popup (SnapSettings.jsx)
+  // Onion skinning on or off (onion-state.js; the O key too)
+  const onionButton = createButton();
+  onionButton.classList.add("vetch-onion-button");
+  onionButton.setAttribute("aria-label", "Onion skinning");
+  const onionIcon = createIcon();
+  const updateOnionIcon = () => {
+    const { on } = getOnionState().onion;
+    onionIcon.src = on ? onionOnIcon : onionOffIcon;
+    onionButton.setAttribute("aria-pressed", String(on));
+    onionButton.dataset.enabled = on;
+  };
+  updateOnionIcon();
+  onionButton.appendChild(onionIcon);
+  onionButton.addEventListener("click", () => toggleOnion());
+  subscribeToOnion(updateOnionIcon);
+  snapGroup.appendChild(onionButton);
+
+  // Opens the options popup (SnapSettings.jsx): snapping and onion skinning
   const settingsButton = createButton();
   settingsButton.classList.add("vetch-snap-settings-button");
-  settingsButton.setAttribute("aria-label", "Snap settings");
+  settingsButton.setAttribute("aria-label", "Options");
   settingsButton.setAttribute("aria-haspopup", "dialog");
   const settingsIcon = createIcon();
   settingsIcon.src = snapSettingsIcon;

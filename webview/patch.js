@@ -8,6 +8,7 @@ const __dirname = path.dirname(__filename);
 const basePath = path.resolve(__dirname, 'node_modules/scratch-paint/src');
 const viewPath = path.join(basePath, 'helper/view.js');
 const layerPath = path.join(basePath, 'helper/layer.js');
+const undoPath = path.join(basePath, 'helper/undo.js');
 const movePath = path.join(basePath, 'helper/selection-tools/move-tool.js');
 const scalePath = path.join(basePath, 'helper/selection-tools/scale-tool.js');
 const nudgePath = path.join(basePath, 'helper/selection-tools/nudge-tool.js');
@@ -718,6 +719,9 @@ const KeyboardShortcutsHOC = function (WrappedComponent) {`
             } else if (!event.shiftKey && !event.altKey && event.key && event.key.toLowerCase() === 's') {
                 // pSVG: S turns snapping on or off (the magnet button listens for this)
                 window.dispatchEvent(new CustomEvent('vetch-toggle-snap'));
+            } else if (!event.shiftKey && !event.altKey && event.key && event.key.toLowerCase() === 'o') {
+                // pSVG: O turns onion skinning on or off (onion-state.js listens for this)
+                window.dispatchEvent(new CustomEvent('vetch-toggle-onion'));
             } else if (!event.shiftKey && !event.altKey && event.key && TOOL_SHORTCUTS[event.key.toLowerCase()]) {
                 // pSVG: Switch tools with a single key
                 const mode = TOOL_SHORTCUTS[event.key.toLowerCase()][isBitmap(this.props.format) ? 1 : 0];
@@ -1740,6 +1744,51 @@ import {IMAGE_NEUTRAL_FILL} from './image-adjust';`
             `        // pSVG: An image without a fill shows the fill that leaves it as it is
         let itemFillColorString = item instanceof paper.Raster && !bitmapMode ? IMAGE_NEUTRAL_FILL : undefined;
         let itemFillColor2String;`
+        ]
+    ]);
+
+    // ── Onion skinning's layers (see onion-skin.js) ──
+    // They're never saved or put in the undo history, like the editor's guides, and stay when the editor clears its
+    // layers (undo, loading the file)
+    patchFile(layerPath, 'layer.js (onion skinning)', [
+        [
+            `    return {
+        dragCrosshairLayer: dragCrosshairLayer,`,
+            `    // pSVG: Onion skinning's layers (onion-skin.js) aren't saved either
+    const vetchLayers = paper.project.layers.filter(layer => layer.data.isVetchOnionLayer);
+    for (const layer of vetchLayers) layer.remove();
+    return {
+        vetchLayers: vetchLayers,
+        dragCrosshairLayer: dragCrosshairLayer,`
+        ],
+        [
+            `    if (paper.project.activeLayer !== _getPaintingLayer()) {`,
+            `    // pSVG: Onion skinning's layers go back just under and over the drawing
+    const paintingLayer = _getPaintingLayer();
+    for (const layer of guideLayers.vetchLayers || []) {
+        if (paintingLayer && !paper.project.layers.includes(layer)) {
+            paper.project.insertLayer(paintingLayer.index + (layer.data.onionSide === 'front' ? 1 : 0), layer);
+        }
+    }
+    if (paper.project.activeLayer !== _getPaintingLayer()) {`
+        ]
+    ]);
+    patchFile(undoPath, 'undo.js (onion skinning)', [
+        [
+            `            !layer.data.isOutlineLayer) {
+            layer.removeChildren();`,
+            `            !layer.data.isOutlineLayer &&
+            !layer.data.isVetchOnionLayer) { // pSVG: onion skinning keeps its layers
+            layer.removeChildren();`
+        ]
+    ]);
+    patchFile(paperCanvasPath, 'paper-canvas.jsx (onion skinning)', [
+        [
+            `                !layer.data.isOutlineLayer) {
+                layer.removeChildren();`,
+            `                !layer.data.isOutlineLayer &&
+                !layer.data.isVetchOnionLayer) { // pSVG: onion skinning keeps its layers
+                layer.removeChildren();`
         ]
     ]);
 
