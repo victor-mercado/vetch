@@ -5,6 +5,7 @@
 import paper from '@scratch/paper';
 import { PaperOffset } from 'paperjs-offset';
 import { getSelectedRootItems } from './selection';
+import { isGroup } from './group';
 
 /**
  * Flatten a paper item into an array of Paths/CompoundPaths suitable for boolean operations.
@@ -54,13 +55,31 @@ function isLine(item) {
 }
 
 /**
- * Check if union can be performed (need 2+ selected items, no groups, and not only lines).
+ * Check if union can be performed: 2+ shapes selected (counting the shapes in selected groups), not only lines.
  */
 export function canUnion() {
-    const items = getSelectedRootItems();
-    return items.length >= 2 &&
-        !items.some(item => item instanceof paper.Group) &&
-        !items.every(isLine);
+    const paths = getSelectedRootItems().flatMap(flattenToPaths).filter(path => !path.isClipMask());
+    return paths.length >= 2 && !paths.every(isLine);
+}
+
+/**
+ * Take the selected groups apart (groups in them too), keeping how everything looks and stacks.
+ * @returns {Array<paper.Item>} the selected items, with the groups' contents in place of the groups
+ */
+function ungroupSelectedGroups() {
+    const ungroup = item => {
+        if (!isGroup(item) || (item.data && item.data.isPGTextItem)) return [item];
+        // Puts the group's position, size and rotation into its contents
+        item.applyMatrix = true;
+        const contents = [];
+        for (const child of [...item.children]) {
+            child.insertBelow(item);
+            contents.push(...ungroup(child));
+        }
+        item.remove();
+        return contents;
+    };
+    return getSelectedRootItems().flatMap(ungroup);
 }
 
 /**
@@ -371,22 +390,22 @@ function _createCap(path, atStart, halfWidth, capStyle) {
  */
 export function unionItems(clearSelectedItems, setSelectedItems, onUpdateImage) {
     if (!canUnion()) return;
-    const items = getSelectedRootItems();
+    // Selected groups are ungrouped first. Their clipping masks only hid parts of them, so they go too; anything
+    // that isn't a shape (text, images) stays as it is, out of its group.
+    const ungrouped = ungroupSelectedGroups();
+    for (const item of ungrouped) {
+        if (item.isClipMask()) item.remove();
+    }
+    // In stacking order (ascending), so the last is topmost
+    const items = ungrouped.filter(item => item.parent && (item instanceof paper.Path || item instanceof paper.CompoundPath));
+    if (items.length < 2) return;
 
-    // Items are sorted by z-index (ascending), so last is topmost
     const topItem = items[items.length - 1];
     const topFillColor = topItem.fillColor;
     const topStrokeColor = topItem.strokeColor;
     const topStrokeWidth = topItem.strokeWidth;
 
-    // Convert all items to paths for boolean operations
-    let allPaths = [];
-    for (const item of items) {
-        const paths = flattenToPaths(item);
-        allPaths = allPaths.concat(paths);
-    }
-
-    if (allPaths.length < 2) return;
+    const allPaths = items;
 
     // Perform iterative union
     let result = allPaths[0].clone({ insert: false });

@@ -732,7 +732,7 @@ const KeyboardShortcutsHOC = function (WrappedComponent) {`
     ]);
 
     // ── tool-select-base.jsx ──
-    // Show each tool's shortcut key in the corner of its button and in its tooltip
+    // Show each tool's shortcut key in the corner of its button and in its name for screen readers (no-tooltips.js)
     patchFile(toolSelectBasePath, 'tool-select-base.jsx', [
         [
             `const ToolSelectComponent = props => {
@@ -1782,6 +1782,22 @@ import {IMAGE_NEUTRAL_FILL} from './image-adjust';`
             layer.removeChildren();`
         ]
     ]);
+    // Stitch back together curved points that loading an SVG split in two (see stitchSplitPoints in point-tools.js)
+    patchFile(paperCanvasPath, 'paper-canvas.jsx (split points)', [
+        [
+            `import {ensureClockwise, scaleWithStrokes} from '../helper/math';`,
+            `import {ensureClockwise, scaleWithStrokes} from '../helper/math';
+import {stitchSplitPoints} from '../helper/point-tools';`
+        ],
+        [
+            `        ensureClockwise(item);
+        scaleWithStrokes(item, 2, new paper.Point()); // Import at 2x`,
+            `        stitchSplitPoints(item); // pSVG
+        ensureClockwise(item);
+        scaleWithStrokes(item, 2, new paper.Point()); // Import at 2x`
+        ]
+    ]);
+
     patchFile(paperCanvasPath, 'paper-canvas.jsx (onion skinning)', [
         [
             `                !layer.data.isOutlineLayer) {
@@ -1792,6 +1808,86 @@ import {IMAGE_NEUTRAL_FILL} from './image-adjust';`
         ]
     ]);
 
+    // ── paper.js: path data ──
+    // Paper writes each step of a path from the exact previous point, rounded to 5 decimals, so the rounding adds
+    // up when the path is read back: a curved closed path ended a hair away from where it started, and loading it
+    // split its first point in two. Measure each step from where a reader puts the previous point instead, and write
+    // the curve that closes a path in absolute numbers, so it ends exactly where the path started.
+    for (const paperFile of ['paper-full.js', 'paper-core.js']) {
+        patchFile(path.resolve(__dirname, 'node_modules/@scratch/paper/dist', paperFile), `${paperFile} (path data)`, [
+            [
+                `			prevX, prevY,
+			inX, inY,
+			outX, outY,
+			parts = [];`,
+                `			prevX, prevY,
+			inX, inY,
+			outX, outY,
+			readX, readY, startX, startY, dx, dy,
+			parts = [];`
+            ],
+            [
+                `			if (first) {
+				parts.push('M' + f.pair(curX, curY));
+				first = false;
+			} else {
+				inX = coords[2];
+				inY = coords[3];
+				if (inX === curX && inY === curY
+						&& outX === prevX && outY === prevY) {
+					if (!skipLine) {
+						var dx = curX - prevX,
+							dy = curY - prevY;
+						parts.push(
+							  dx === 0 ? 'v' + f.number(dy)
+							: dy === 0 ? 'h' + f.number(dx)
+							: 'l' + f.pair(dx, dy));
+					}
+				} else {
+					parts.push('c' + f.pair(outX - prevX, outY - prevY)
+							 + ' ' + f.pair( inX - prevX,  inY - prevY)
+							 + ' ' + f.pair(curX - prevX, curY - prevY));
+				}
+			}`,
+                `			if (first) {
+				parts.push('M' + f.pair(curX, curY));
+				startX = readX = f.number(curX);
+				startY = readY = f.number(curY);
+				first = false;
+			} else {
+				inX = coords[2];
+				inY = coords[3];
+				dx = f.number(curX - readX);
+				dy = f.number(curY - readY);
+				if (inX === curX && inY === curY
+						&& outX === prevX && outY === prevY) {
+					if (!skipLine) {
+						if (curX === prevX) {
+							parts.push('v' + dy);
+							dx = 0;
+						} else if (curY === prevY) {
+							parts.push('h' + dx);
+							dy = 0;
+						} else {
+							parts.push('l' + dx + ',' + dy);
+						}
+					}
+				} else if (skipLine) {
+					parts.push('C' + f.pair(outX, outY)
+							 + ' ' + f.pair(inX, inY)
+							 + ' ' + startX + ',' + startY);
+				} else {
+					parts.push('c' + f.pair(outX - readX, outY - readY)
+							 + ' ' + f.pair( inX - readX,  inY - readY)
+							 + ' ' + dx + ',' + dy);
+				}
+				readX += dx;
+				readY += dy;
+			}`
+            ]
+        ]);
+    }
+
     // ── copy-paste-hoc.jsx ──
     // Write to the system clipboard on copy, so shapes can be pasted in other Vetch editors
     patchFile(copyPasteHocPath, 'copy-paste-hoc.jsx', [
@@ -1799,18 +1895,23 @@ import {IMAGE_NEUTRAL_FILL} from './image-adjust';`
             '            this.props.setClipboardItems(clipboardItems);',
             `            this.props.setClipboardItems(clipboardItems);
 
-            // pSVG: Also write to system clipboard for cross-tab support
-            try {
-                const clipboardData = JSON.stringify({
-                    type: 'vetch-clipboard',
-                    items: clipboardItems
-                });
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(clipboardData).catch(() => {});
-                }
-            } catch (e) {
-                // Ignore clipboard errors
-            }`
+            // pSVG: Also write to the system clipboard, for pasting in other editors (see clipboard-paste.js)
+            writeVetchClipboard(clipboardItems);`
+        ],
+        // In point selection mode, copy each shape once, however many of its parts are selected (a compound path
+        // was copied once for itself and once for each of its paths, so it pasted several times over)
+        [
+            `                for (const item of leafItems) {
+                    if (item.parent && item.parent instanceof paper.CompoundPath) {
+                        selectedItems.push(item.parent);
+                    } else {
+                        selectedItems.push(item);
+                    }
+                }`,
+            `                for (const item of leafItems) {
+                    const copiedItem = item.parent && item.parent instanceof paper.CompoundPath ? item.parent : item;
+                    if (!selectedItems.includes(copiedItem)) selectedItems.push(copiedItem); // pSVG
+                }`
         ],
         // Paste from the system clipboard: shapes copied in any Vetch editor, or images and SVGs from elsewhere, and
         // drop image and SVG files in (see clipboard-paste.js)
@@ -1818,7 +1919,9 @@ import {IMAGE_NEUTRAL_FILL} from './image-adjust';`
             `import {incrementPasteOffset, setClipboardItems} from '../reducers/clipboard';`,
             `import {incrementPasteOffset, setClipboardItems} from '../reducers/clipboard';
 import {changeMode} from '../reducers/modes';
-import {cancelFloatingPaste, pasteFromButton, pasteFromKeyboard, registerPasteHooks} from '../helper/clipboard-paste';`
+import {
+    cancelFloatingPaste, pasteFromButton, pasteFromKeyboard, registerPasteHooks, writeVetchClipboard
+} from '../helper/clipboard-paste';`
         ],
         [
             `        handlePaste () {

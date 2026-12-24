@@ -1,13 +1,16 @@
 /**
  * Point editing helpers for the Vetch SVG editor.
  * Provides midpoint insertion, line caps, and the angle and handle lengths of curved points for the point
- * selection (reshape) tool.
+ * selection (reshape) tool, and stitches back together points that were split in two.
  */
 import paper from '@scratch/paper';
 import { getGuideLayer } from './layer';
 import { getSelectedLeafItems, getSelectedSegments } from './selection';
 
 const EDITOR_UNITS_PER_PIXEL = 2;
+// How close two points must be to count as one, in the SVG's pixels. Saving rounds a path's points to 5 decimals,
+// so a closed path could load with its last point a hair away from its first.
+const SAME_POINT_TOLERANCE = 1e-3;
 
 /**
  * Get the curve that directly connects two points of the same path, or null if they aren't neighbors.
@@ -286,4 +289,50 @@ export function refreshCurveHandleHighlight() {
 export function highlightCurveHandles(side) {
     highlightedSide = side;
     drawHandleHighlight();
+}
+
+/**
+ * Whether the curve from one point to the next goes nowhere: the points are in the same place, with no handles
+ * between them.
+ */
+function isEmptyCurve(from, to) {
+    return from.point.isClose(to.point, SAME_POINT_TOLERANCE) &&
+        from.handleOut.length <= SAME_POINT_TOLERANCE && to.handleIn.length <= SAME_POINT_TOLERANCE;
+}
+
+/**
+ * Stitch points that were split in two back together: two neighboring points of a path in the same place, one with
+ * the handle for the curve on one side and the other with the handle for the other side, become one point with both
+ * handles. This happened to curved points where closed paths start and end, each time an SVG saved by an older
+ * Vetch was loaded.
+ * @param {paper.Item} item The item to fix, with any paths in it (groups and compound paths)
+ * @returns {boolean} whether any points were stitched
+ */
+export function stitchSplitPoints(item) {
+    const paths = item instanceof paper.Path ? [item] : item.getItems({ class: paper.Path });
+    let stitched = false;
+    for (const path of paths) {
+        const segments = path.segments;
+        let i = 0;
+        while (segments.length > 2 && i < segments.length) {
+            const isLast = i === segments.length - 1;
+            if (isLast && !path.closed) break;
+            const segment = segments[i];
+            const next = isLast ? segments[0] : segments[i + 1];
+            if (!isEmptyCurve(segment, next)) {
+                i++;
+                continue;
+            }
+            // Where a closed path starts, keep its first point
+            if (isLast) {
+                next.handleIn = segment.handleIn;
+                segment.remove();
+            } else {
+                segment.handleOut = next.handleOut;
+                next.remove();
+            }
+            stitched = true;
+        }
+    }
+    return stitched;
 }

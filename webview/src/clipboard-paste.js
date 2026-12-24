@@ -15,11 +15,18 @@ import paper from '@scratch/paper';
 
 import {getGuideLayer} from './layer';
 import {ensureClockwise, scaleWithStrokes} from './math';
+import {stitchSplitPoints} from './point-tools';
 
 // How long Ctrl+V waits for the paste event before reading the clipboard itself
 const PASTE_EVENT_WAIT = 500;
 // After reading it itself, a paste event that comes late is ignored for this long, so one Ctrl+V pastes once
 const LATE_PASTE_EVENT_WINDOW = 2000;
+// A paste event this soon after one that already pasted is for the same paste. On macOS, while VS Code thinks the
+// editor doesn't have the focus, Cmd+V reaches the editor twice: through the Edit menu, sometimes before the key
+// press itself, and through VS Code's Paste command.
+const SAME_PASTE_WINDOW = 1000;
+// Copying writes to the clipboard again when VS Code sends its own copy event this soon after
+const COPY_EVENT_WINDOW = 1000;
 // The editor shows the image at twice its size, so an image pixel is 2 editor units (100% zoom shows it pixel for pixel)
 const EDITOR_UNITS_PER_PIXEL = 2;
 // Files dropped from VS Code's Explorer are read by the extension; this many at most
@@ -231,6 +238,7 @@ const svgToItem = async svg => {
         item = item.reduce();
     }
     if (!item || item.bounds.width + item.bounds.height === 0) return null;
+    stitchSplitPoints(item);
     ensureClockwise(item);
     scaleWithStrokes(item, EDITOR_UNITS_PER_PIXEL, new paper.Point());
     return item;
@@ -410,7 +418,10 @@ const placeFloating = items => {
 // ── Pasting ──
 
 let keyboardPasteTimer = null;
-let ignorePasteEventsUntil = 0;
+// Paste events until then are for a paste that's already done
+let pastedUntil = 0;
+// When a paste event came with no Ctrl+V waiting for it
+let unpairedPasteAt = -Infinity;
 let pastingFromButton = false;
 let sawPasteEvent = false;
 let pasteGeneration = 0;
@@ -479,23 +490,33 @@ const handlePasteEvent = event => {
     }
     event.preventDefault();
     sawPasteEvent = true;
+    const now = Date.now();
     if (keyboardPasteTimer !== null) {
         clearTimeout(keyboardPasteTimer);
         keyboardPasteTimer = null;
-    } else if (!pastingFromButton && Date.now() < ignorePasteEventsUntil) {
-        // Ctrl+V already pasted with what it read itself
-        return;
+    } else if (!pastingFromButton) {
+        // Another paste event for a paste that's already done (see SAME_PASTE_WINDOW)
+        if (now < pastedUntil) return;
+        // Ctrl+V's key press may still be on its way
+        unpairedPasteAt = now;
     }
-    ignorePasteEventsUntil = 0;
+    pastedUntil = now + SAME_PASTE_WINDOW;
     pasteData(data, {follow: fromKeyboard && !pastingFromButton});
 };
 
 /** Ctrl+V was pressed: paste when the paste event comes (or read the clipboard if it doesn't). */
 const pasteFromKeyboard = () => {
+    const now = Date.now();
+    if (now - unpairedPasteAt < PASTE_EVENT_WAIT) {
+        // This Ctrl+V's paste event came before the key press, and has pasted already
+        unpairedPasteAt = -Infinity;
+        pastedUntil = now + SAME_PASTE_WINDOW;
+        return;
+    }
     clearTimeout(keyboardPasteTimer);
     keyboardPasteTimer = setTimeout(async () => {
         keyboardPasteTimer = null;
-        ignorePasteEventsUntil = Date.now() + LATE_PASTE_EVENT_WINDOW;
+        pastedUntil = Date.now() + LATE_PASTE_EVENT_WINDOW;
         pasteData(await readClipboardApi(), {follow: true});
     }, PASTE_EVENT_WAIT);
 };
@@ -510,7 +531,50 @@ const pasteFromButton = async () => {
         // Not allowed here
     }
     pastingFromButton = false;
-    if (!sawPasteEvent) pasteData(await readClipboardApi(), {follow: false});
+    if (!sawPasteEvent) {
+        // A paste event that comes later is for this paste too
+        pastedUntil = Date.now() + LATE_PASTE_EVENT_WINDOW;
+        pasteData(await readClipboardApi(), {follow: false});
+    }
+};
+
+// ── Copying ──
+
+// The last shapes copied: {text, at}
+let lastCopy = null;
+
+const handleCopyEvent = event => {
+    if (!lastCopy || Date.now() - lastCopy.at > COPY_EVENT_WINDOW || !event.clipboardData) return;
+    if (isTextField(event.target) || (event.target instanceof HTMLInputElement)) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed) return;
+    event.clipboardData.setData('text/plain', lastCopy.text);
+    event.preventDefault();
+    lastCopy.written = true;
+};
+
+/**
+ * Put shapes copied in Vetch on the system clipboard, so any Vetch editor can paste them. Written right away with a
+ * copy event, which works even when the editor doesn't have the focus (the clipboard API then fails, which left
+ * whatever was copied before on the clipboard, to be pasted instead).
+ */
+const writeVetchClipboard = items => {
+    let text;
+    try {
+        text = JSON.stringify({type: 'vetch-clipboard', items});
+    } catch (e) {
+        return;
+    }
+    lastCopy = {text, at: Date.now(), written: false};
+    const copy = lastCopy;
+    try {
+        document.execCommand('copy');
+    } catch (e) {
+        // Not allowed here
+    }
+    if (!copy.written && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+    }
 };
 
 const handleDragOver = event => {
@@ -530,6 +594,7 @@ const handleDrop = async event => {
 
 const listeners = [
     [document, 'paste', handlePasteEvent],
+    [document, 'copy', handleCopyEvent],
     [document, 'dragover', handleDragOver],
     [document, 'drop', handleDrop],
     [window, 'mousemove', trackPointer, true]
@@ -568,5 +633,6 @@ export {
     cancelFloating as cancelFloatingPaste,
     pasteFromButton,
     pasteFromKeyboard,
-    registerPasteHooks
+    registerPasteHooks,
+    writeVetchClipboard
 };

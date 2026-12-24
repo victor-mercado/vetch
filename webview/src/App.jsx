@@ -217,32 +217,21 @@ function App() {
     return () => window.removeEventListener('message', handleMessage);
   }, []);
 
-  // Auto-focus webview on first canvas interaction so keyboard shortcuts work immediately
+  // Clicking anywhere in the editor gives it the keyboard focus. A click on the canvas doesn't do that by itself (the
+  // drawing tools stop the browser from moving the focus there), so after the focus went elsewhere in VS Code, the
+  // editor never got it back: keyboard shortcuts went nowhere until its tab was clicked, and VS Code, thinking the
+  // editor wasn't focused, also sent Cmd+V through its Edit menu, which pasted twice.
   useEffect(() => {
-    const handleFirstInteraction = (e) => {
-      const canvas = document.querySelector('canvas');
-      if (canvas && (e.target === canvas || canvas.contains(e.target))) {
-        // Focus the document to enable keyboard event capture
-        window.focus();
-        document.body.focus();
-
-        // Click the currently-active tool button to initialize scratch-paint's keyboard handler
-        // This simulates what normally happens when a user clicks a GUI button
-        const activeButton = document.querySelector('span[class*="tool-select-base_is-selected"]');
-        if (activeButton) {
-          activeButton.click();
-        }
-
-        // Only need to do this once
-        window.removeEventListener('mousedown', handleFirstInteraction, true);
+    const regainFocus = (e) => {
+      if (!document.hasFocus()) window.focus();
+      // Getting the focus back puts it in the field that had it, which ignores keyboard shortcuts. A click on the
+      // canvas leaves the fields (scratch-paint does this on mousedown, which the drawing tools stop from coming).
+      if (paper.view && e.target === paper.view.element && document.activeElement instanceof HTMLInputElement) {
+        document.activeElement.blur();
       }
     };
-
-    window.addEventListener('mousedown', handleFirstInteraction, true);
-
-    return () => {
-      window.removeEventListener('mousedown', handleFirstInteraction, true);
-    };
+    window.addEventListener('pointerdown', regainFocus, true);
+    return () => window.removeEventListener('pointerdown', regainFocus, true);
   }, []);
 
   // Middle mouse button drag to pan the canvas
