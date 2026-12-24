@@ -7,20 +7,24 @@ import { CustomFonts } from './custom-fonts';
 const { optimize } = require('svgo') as typeof import('svgo', { with: { 'resolution-mode': 'import' } });
 
 // Settings shared by every Vetch editor and their defaults. `camera` is where the last active editor's
-// view was; `editorState` is its tool, colors and sizes.
+// view was; `editorState` is its tool, colors and sizes; `snapSettings` is what snapping snaps to and from
+// (set in the snap settings popup; the editor fills in its defaults). `cameraLinked` is whether the last editor
+// used had its camera button on; each editor keeps its own choice, and new ones start with this.
 const SHARED_SETTINGS: Record<string, unknown> = {
     snapOn: true,
+    snapSettings: null,
     isDarkMode: false,
     camera: null,
+    cameraLinked: true,
     editorState: null
 };
 // Settings that are passed on to the other open editors as soon as they change
-const LIVE_SETTINGS = new Set(['snapOn', 'isDarkMode', 'editorState']);
+const LIVE_SETTINGS = new Set(['snapOn', 'snapSettings', 'isDarkMode', 'editorState']);
 
 // Vetch keeps the image's origin (its rotation center in Scratch) in a comment after </svg>
 const ROTATION_CENTER = /<!--rotationCenter:-?[\d.]+:-?[\d.]+-->/;
 
-// "Optimize and Save SVG": SVGO's default optimizations, which don't change how the image looks, plus
+// "Optimize" (which also saves): SVGO's default optimizations, which don't change how the image looks, plus
 // removing the extra data the editor writes on every export
 const SVGO_CONFIG: Config = {
     multipass: true,

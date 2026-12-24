@@ -2,7 +2,7 @@ import createScalePoints from "./genScalePoints.js";
 import { loadModules, Modes, BitmapModes } from "./helpers.js";
 import { addons, initialize } from "./compatibility.js";
 
-import { snapOn, threshold, guideColor } from "./state.js";
+import { snapsWhile, threshold, guideColor } from "./state.js";
 import { trackDrag, endDrag } from "./dragReplay.js";
 
 const getScaleTool = (tool) => {
@@ -250,8 +250,8 @@ export const updateScaleTool = (paper, tool) => {
     };
     const paintLayer = getLayer("isPaintingLayer");
 
-    const doesSx = snapOn && ((this.isCorner && !event.modifiers.shift) || Math.abs(this.origSize.x) > 0.0000001);
-    const doesSy = snapOn && ((this.isCorner && !event.modifiers.shift) || Math.abs(this.origSize.y) > 0.0000001);
+    const doesSx = snapsWhile("resizing") && ((this.isCorner && !event.modifiers.shift) || Math.abs(this.origSize.x) > 0.0000001);
+    const doesSy = snapsWhile("resizing") && ((this.isCorner && !event.modifiers.shift) || Math.abs(this.origSize.y) > 0.0000001);
 
     const scaledThreshold = threshold / paper.view.zoom;
 

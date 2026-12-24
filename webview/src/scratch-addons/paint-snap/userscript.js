@@ -1,21 +1,17 @@
 import { isSelectTool, updateSelectTool } from "./updateSelectTool.js";
-import { enable, disable, loadSettings, setGuideColor, toggle } from "./state.js";
+import { enable, disable } from "./state.js";
 import { initUI } from "./ui.js";
 import { updateScaleTool } from "./updateScaleTool.js";
 import { updatePointTool } from "./updatePointTool.js";
 
+// Vetch: the snapping settings come from the extension (see state.js), not from the addon's settings
 /** @type {(api: import("../../addon-api/content-script/typedef").UserscriptUtilities) => Promise<void>} */
 export default async function (api) {
   const { addon } = api;
   addon.self.addEventListener("disabled", disable);
   addon.self.addEventListener("reenabled", enable);
-  loadSettings(addon);
   const paper = await addon.tab.traps.getPaper();
   const tool = paper.tools.find(isSelectTool);
-
-  toggle(addon.settings.get("enable-default"));
-  setGuideColor(addon.settings.get("guide-color"));
-  addon.settings.addEventListener("change", () => setGuideColor(addon.settings.get("guide-color")));
 
   if (isSelectTool(tool)) {
     updateSelectTool(paper, tool);

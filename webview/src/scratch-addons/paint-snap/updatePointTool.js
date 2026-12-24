@@ -1,5 +1,5 @@
 // pSVG: Snapping for points and curve handles dragged with the point selection (reshape) tool. The dragged point
-// or handle snaps onto other points, the page center and object centers; otherwise it lines up with other
+// or handle snaps onto other points (if "Points of other shapes" is on), the page center and object centers; otherwise it lines up with other
 // points, the page and objects along each axis. A handle also lines up with its own point, so it can be made
 // level or upright.
 import PointTool from "scratch-paint/src/helper/selection-tools/point-tool.js";
@@ -7,7 +7,7 @@ import HandleTool from "scratch-paint/src/helper/selection-tools/handle-tool.js"
 import { getSelectedLeafItems, getSelectedSegments } from "scratch-paint/src/helper/selection.js";
 import createSnapPoints from "./genSnapPoints.js";
 import { loadModules } from "./helpers.js";
-import { snapOn, threshold, guideColor } from "./state.js";
+import { snapsWhile, snapTo, threshold, guideColor } from "./state.js";
 import { trackDrag, endDrag } from "./dragReplay.js";
 
 export const updatePointTool = (paper) => {
@@ -77,7 +77,9 @@ export const updatePointTool = (paper) => {
         }
       }
     };
-    for (const item of paintLayer.children) addSegments(item);
+    if (snapTo.objectPoints) {
+      for (const item of paintLayer.children) addSegments(item);
+    }
     return targets;
   };
 
@@ -150,7 +152,7 @@ export const updatePointTool = (paper) => {
     // far the mouse moved since the last event, which would keep the last snap if snapping is turned off)
     const dragged = this.saDraggedSegment;
     let moveVector = event.point.subtract(event.downPoint);
-    if (snapOn) {
+    if (snapsWhile("editingPoints")) {
       if (!this.saSnapTargets) this.saSnapTargets = getSnapTargets();
       const start = dragged.origPoint || dragged.point;
       moveVector = snap(start.add(moveVector), this.saSnapTargets).subtract(start);
@@ -219,7 +221,7 @@ export const updatePointTool = (paper) => {
     }
 
     let moveVector = event.point.subtract(event.downPoint);
-    if (snapOn) {
+    if (snapsWhile("editingPoints")) {
       const anchor = dragged.path.localToGlobal(dragged.point);
       if (!this.saSnapTargets) {
         this.saSnapTargets = getSnapTargets();

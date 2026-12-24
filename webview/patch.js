@@ -51,6 +51,7 @@ const scratchPaintReducerPath = path.join(basePath, 'reducers/scratch-paint-redu
 const roundedRectComponentPath = path.join(basePath, 'components/rounded-rect-mode/rounded-rect-mode.jsx');
 const roundedRectIconsDir = path.join(basePath, 'components/rounded-rect-mode');
 const fontDropdownContainerPath = path.join(basePath, 'containers/font-dropdown.jsx');
+const scrollableCanvasPath = path.join(basePath, 'containers/scrollable-canvas.jsx');
 const vetchIconsDir = path.resolve(__dirname, 'src/icons');
 
 // Vetch theme colors
@@ -120,10 +121,32 @@ try {
             'return paper.view.bounds.unite(ART_BOARD_BOUNDS).intersect(MAX_WORKSPACE_BOUNDS);',
             '// pSVG: return huge bounds for unrestricted dragging\n    return new paper.Rectangle(-1e6, -1e6, 2e6, 2e6);'
         ],
-        // Allow zooming out much further
+        // Allow zooming out much further: down to 1% (the zoom is 0.5 at 100%). Zooming in stops at 15,000,000,000%,
+        // past which drawing starts to break up
         [
             'const OUTERMOST_ZOOM_LEVEL = 0.333;',
-            'const OUTERMOST_ZOOM_LEVEL = 0.05;'
+            'const OUTERMOST_ZOOM_LEVEL = 0.005;\nconst INNERMOST_ZOOM_LEVEL = 7.5e7; // pSVG'
+        ],
+        [
+            '    const newZoom = Math.max(OUTERMOST_ZOOM_LEVEL, view.zoom + deltaZoom);',
+            '    const newZoom = Math.min(INNERMOST_ZOOM_LEVEL, Math.max(OUTERMOST_ZOOM_LEVEL, view.zoom + deltaZoom));'
+        ],
+        [
+            '    CENTER,\n    OUTERMOST_ZOOM_LEVEL,',
+            '    CENTER,\n    INNERMOST_ZOOM_LEVEL,\n    OUTERMOST_ZOOM_LEVEL,'
+        ]
+    ]);
+
+    // ── scrollable-canvas.jsx ──
+    // Zoom with Ctrl/Cmd and the scroll wheel (or a trackpad pinch) by a proportion of the zoom, not a fixed amount,
+    // so it's as quick at 5% as at 5000%. Five notches of a mouse wheel double or halve the zoom, the same as they
+    // took from 100% to 200% before.
+    patchFile(scrollableCanvasPath, 'scrollable-canvas.jsx', [
+        [
+            `            zoomOnFixedPoint(-deltaY / 1000, fixedPoint);`,
+            `            // pSVG: zoom in proportion to the zoom (each 500 pixels of scrolling doubles or halves it)
+            const newZoom = paper.view.zoom * Math.pow(2, -deltaY / 500);
+            zoomOnFixedPoint(newZoom - paper.view.zoom, fixedPoint);`
         ]
     ]);
 
@@ -225,8 +248,8 @@ import {divideCurveAtMidpoint} from '../point-tools';`
     ]);
 
     // ── paint-editor.jsx ──
-    // Slow down zoom out from immediate 0.05 step, pass the Optimize and Save SVG handler to the component,
-    // and make Rasterize to Bitmap turn shapes into a high resolution image instead of entering bitmap mode.
+    // Slow down zoom out from immediate 0.05 step, pass the Optimize handler to the component,
+    // and make Rasterize turn shapes into a high resolution image instead of entering bitmap mode.
     // With just an image selected, the same button is Trace to Vector instead (see image-trace-session.js).
     patchFile(paintEditorPath, 'paint-editor.jsx', [
         [
@@ -400,8 +423,8 @@ import {setImageTraceActive, setImageTracePalette, getImageTraceOptions} from '.
 
     // ── paint-editor.jsx (component) ──
     // The hidden textarea used for text editing shouldn't get OS autocorrect/autocapitalize (macOS).
-    // Rename "Convert to Bitmap" and add an "Optimize and Save SVG" button to its left. With just an image
-    // selected, "Rasterize to Bitmap" becomes "Trace to Vector", and while tracing, the Trace to Vector bar covers
+    // Rename "Convert to Bitmap" and add an "Optimize" button (which also saves) to its left. With just an image
+    // selected, "Rasterize" becomes "Trace to Vector", and while tracing, the Trace to Vector bar covers
     // the tools at the top (see image-trace-tools.jsx).
     patchFile(paintEditorComponentPath, 'paint-editor component', [
         [
@@ -421,7 +444,7 @@ import ImageTraceBar from '../mode-tools/image-trace-tools.jsx';`
             `    bitmap: {
         defaultMessage: 'Convert to Bitmap',`,
             `    optimize: {
-        defaultMessage: 'Optimize and Save SVG',
+        defaultMessage: 'Optimize',
         description: 'Label for button that removes unneeded data from the SVG file and saves it',
         id: 'paint.paintEditor.optimize'
     },
@@ -431,13 +454,13 @@ import ImageTraceBar from '../mode-tools/image-trace-tools.jsx';`
         id: 'paint.paintEditor.trace'
     },
     bitmap: {
-        defaultMessage: 'Rasterize to Bitmap',`
+        defaultMessage: 'Rasterize',`
         ],
         [
             `                    <div className={styles.canvasControls}>
                         {isVector(props.format) ?`,
             `                    <div className={styles.canvasControls}>
-                        {/* pSVG: Optimize and Save SVG, then the bitmap/vector conversion button */}
+                        {/* pSVG: Optimize (and save), then the bitmap/vector conversion button */}
                         <div className={styles.canvasControlsStart}>
                         {isVector(props.format) && props.onOptimizeSvg ?
                             <Button
@@ -465,6 +488,7 @@ import ImageTraceBar from '../mode-tools/image-trace-tools.jsx';`
                                     </span>
                                 </Button> : null
                         }
+                        <ViewCenterFields />
                         </div>`
         ],
         [
@@ -1288,8 +1312,26 @@ import vectorizeTextIcon from './icons/vectorize-text.svg';`
         [/import \{MAX_STROKE_WIDTH\} from '\.\.\/\.\.\/reducers\/stroke-width';\n/, '']
     ]);
 
+    // The view center fields (right of the Optimize and Rasterize buttons) and the zoom field (left of the zoom
+    // buttons) under the canvas. See view-fields.jsx.
+    patchFile(paintEditorComponentPath, 'paint-editor component (view fields)', [
+        [
+            `import ImageTraceBar from '../mode-tools/image-trace-tools.jsx';`,
+            `import ImageTraceBar from '../mode-tools/image-trace-tools.jsx';
+import {ViewCenterFields, ZoomField} from './view-fields.jsx';`
+        ],
+        [
+            `                            </ButtonGroup>
+                        </InputGroup>`,
+            `                            </ButtonGroup>
+                            {/* The zoom controls are laid out right to left, so this is left of the buttons */}
+                            <ZoomField />
+                        </InputGroup>`
+        ]
+    ]);
+
     // ── paint-editor.css ──
-    // Row for the buttons at the bottom left (Optimize and Save SVG, Rasterize to Bitmap)
+    // Row for the buttons at the bottom left (Optimize, Rasterize)
     patchFile(paintEditorCssPath, 'paint-editor.css', [
         [
             `.canvas-controls {
@@ -1766,13 +1808,14 @@ const ColorButtonComponent = props => (`
     const filesToCopy = {
         'boolean-tools.js': 'helper/boolean-tools.js', // Expand, Union and Subtract
         'point-tools.js': 'helper/point-tools.js', // Midpoint and line caps
-        'rasterize.js': 'helper/rasterize.js', // Rasterize to Bitmap
+        'rasterize.js': 'helper/rasterize.js', // Rasterize
         'image-trace.js': 'helper/image-trace.js', // Trace to Vector: the tracer
         'image-trace-session.js': 'helper/image-trace-session.js', // Trace to Vector: preview, apply, cancel
         'image-trace-reducer.js': 'reducers/image-trace.js', // Trace to Vector: settings
         'image-trace-tools.jsx': 'components/mode-tools/image-trace-tools.jsx', // Trace to Vector: the top bar
         'vectorize-text.js': 'helper/vectorize-text.js', // Vectorize Text
         'custom-fonts.js': 'lib/custom-fonts.js', // Fonts imported into Vetch
+        'view-fields.jsx': 'components/paint-editor/view-fields.jsx', // View center and zoom fields
         'corner-radius.js': 'helper/corner-radius.js',
         'corner-radius-reducer.js': 'reducers/corner-radius.js',
         'squircle-tool.js': 'helper/tools/squircle-tool.js',

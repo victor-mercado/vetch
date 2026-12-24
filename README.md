@@ -23,6 +23,9 @@ Install it on [Open VSX Registry](https://open-vsx.org/extension/MarbleStack/vet
 * **Opacity and HEX Sliders:** Adjust the opacity and HEX values of selected shapes using the color picker.
 * **Dark/Light Canvas Toggle:** Toggle between a light and dark canvas to make editing easier depending on your color schemes.
 * **Snapping:** Switch between freehand mode and snapping mode to easily align shapes, points, and curve handles.
+* **Snap Settings:** Click the button next to the magnet to choose what snapping snaps to (the page's center, axes, edges and corners, or other shapes' centers, midlines, edges, corners and points), which parts of the selection snap, which actions snap (moving, resizing, editing points), the snapping distance and the guide color. Settings are shared by every editor.
+* **Shared or Separate Camera:** Each editor starts where you last left the view in any editor. Turn off the camera button next to the canvas background button to give an editor its own view instead, which stays where you left it. New editors start with the choice of the last one you used.
+* **View Position and Zoom Fields:** The fields under the canvas show the point at the center of the view (in pixels from the image's origin, with right and up positive) and the zoom, which goes from 1% to 15,000,000,000%. Type in them to move or zoom the view, or use the up and down arrow keys. Zooming with Ctrl/Cmd and the scroll wheel goes at the same pace at any zoom. When the editor is narrow, the buttons on the left show only their icons, and the position fields hide if there still isn't room.
 * **Copy/Pasting Between Editors:** Copy and paste between open Vetch instances to easily transfer graphics.
 * **Transfer between Vetch and Scratch:** Transformation offsets from the origin and preserved between Vetch and Scratch.
 * **Quick Transforms:** Press G, then X or Y and type a distance to move the selection, R and type an angle to rotate it, or S and type a percentage to scale it from its center. Works on shapes and on selected points.
@@ -36,8 +39,8 @@ Install it on [Open VSX Registry](https://open-vsx.org/extension/MarbleStack/vet
 * **Squircle Tool:** Draw rectangles with rounded corners, then change the corner radius of any shape's corners (or just the corners at the selected points) from the toolbar.
 * **Midpoint Tool:** Add a point exactly halfway between two selected points, or Shift-click an outline to add a centered point.
 * **Line Caps:** Give lines butt, round, or square ends. Expand Stroke keeps the cap style.
-* **Optimize and Save SVG:** Shrink the file by removing unneeded data and save it in one click.
-* **Rasterize to Bitmap:** Turn shapes into a flat image inside the SVG.
+* **Optimize:** Shrink the file by removing unneeded data and save it in one click.
+* **Rasterize:** Turn shapes into a flat image inside the SVG.
 * **Trace to Vector:** Turn an image back into a few simple, editable shapes. Select an image and the Rasterize button becomes Trace to Vector. While tracing, the rest of the canvas dims and the top bar shows only the trace settings (Colors, Detail, Smoothness, Resolution, and No Background), the colors the shapes use, and a live preview. Press Enter to apply or Escape to cancel.
 * **Installed Fonts:** The text tool uses fonts installed on your computer, each with a standard fallback so the text still shows up on computers without that font.
 * **Import Fonts:** Choose **Add more fonts...** at the bottom of the font menu to import your own .ttf or .otf fonts, or delete ones you've imported. Imported fonts are kept in Vetch and show up in every editor. Text in them shows only where the font is installed, so use Vectorize Text to make it look the same everywhere.

@@ -1,6 +1,12 @@
-import { setSnapFrom, setSnapTo, snapOn, snapFrom, snapTo, toggle, threshold, setThreshold } from "./state.js";
+import {
+  setSnapFrom, setSnapTo, snapOn, snapFrom, snapTo, toggle, openSnapSettings, applySavedSnapSettings
+} from "./state.js";
 import snapOnIcon from "../../icons/snap-on.svg";
 import snapOffIcon from "../../icons/snap-off.svg";
+import snapSettingsIcon from "../../icons/snap-settings.svg";
+import cameraLinkedIcon from "../../icons/camera-linked.svg";
+import cameraUnlinkedIcon from "../../icons/camera-unlinked.svg";
+import { isCameraLinked, setCameraLinked, subscribeToCameraLink } from "../../camera-link.js";
 import canvasDarkIcon from "../../icons/canvas-dark.svg";
 import canvasLightIcon from "../../icons/canvas-light.svg";
 
@@ -19,8 +25,11 @@ export function initUI({ addon, msg }) {
     return el;
   };
 
-  const controlsGroup = createGroup();
-  addon.tab.displayNoneWhileDisabled(controlsGroup);
+  // Under the canvas, left of the zoom buttons: the magnet and the snap settings, then the canvas background
+  const snapGroup = createGroup();
+  const canvasGroup = createGroup();
+  addon.tab.displayNoneWhileDisabled(snapGroup);
+  addon.tab.displayNoneWhileDisabled(canvasGroup);
 
   const createIcon = () => {
     const el = document.createElement("img");
@@ -63,7 +72,32 @@ export function initUI({ addon, msg }) {
 
   toggleButton.appendChild(magnetIcon);
   toggleButton.dataset.enabled = snapOn;
-  controlsGroup.appendChild(toggleButton);
+  snapGroup.appendChild(toggleButton);
+
+  // Opens the snap settings popup (SnapSettings.jsx)
+  const settingsButton = createButton();
+  settingsButton.classList.add("vetch-snap-settings-button");
+  settingsButton.setAttribute("aria-label", "Snap settings");
+  settingsButton.setAttribute("aria-haspopup", "dialog");
+  const settingsIcon = createIcon();
+  settingsIcon.src = snapSettingsIcon;
+  settingsButton.appendChild(settingsIcon);
+  settingsButton.addEventListener("click", () => openSnapSettings());
+  snapGroup.appendChild(settingsButton);
+
+  // Whether this editor's camera follows the other editors (camera-link.js)
+  const cameraButton = createButton();
+  cameraButton.setAttribute("aria-label", "Share the camera with other editors");
+  const cameraIcon = createIcon();
+  const updateCameraIcon = () => {
+    cameraIcon.src = isCameraLinked() ? cameraLinkedIcon : cameraUnlinkedIcon;
+    cameraButton.setAttribute("aria-pressed", String(isCameraLinked()));
+  };
+  updateCameraIcon();
+  cameraButton.appendChild(cameraIcon);
+  cameraButton.addEventListener("click", () => setCameraLinked(!isCameraLinked()));
+  subscribeToCameraLink(updateCameraIcon);
+  canvasGroup.appendChild(cameraButton);
 
   let isDarkMode = typeof window !== 'undefined' && window.vetchSettings?.isDarkMode !== undefined ? window.vetchSettings.isDarkMode : false;
   let bgRect = null;
@@ -119,13 +153,14 @@ export function initUI({ addon, msg }) {
 
   darkModeButton.title = "Toggle Canvas Background";
   darkModeButton.appendChild(moonIcon);
-  controlsGroup.appendChild(darkModeButton);
+  canvasGroup.appendChild(darkModeButton);
 
   // The S shortcut (see keyboard-shortcuts-hoc.jsx in patch.js) works like clicking the magnet button
   window.addEventListener("vetch-toggle-snap", () => toggleButton.click());
 
   // Follow snapping and canvas background changes made in other Vetch editors
   window.addEventListener("vetch-settings", ({ detail }) => {
+    if (detail.snapSettings) applySavedSnapSettings(detail.snapSettings);
     if (typeof detail.snapOn === "boolean" && detail.snapOn !== snapOn) {
       toggle(detail.snapOn);
       toggleButton.dataset.enabled = snapOn;
@@ -158,11 +193,10 @@ export function initUI({ addon, msg }) {
         await new Promise(r => setTimeout(r, 1000));
         continue;
       }
-      addon.tab.appendToSharedSpace({
-        space: "paintEditorZoomControls",
-        element: controlsGroup,
-        order: 2,
-      });
+      // The zoom controls are laid out right to left, so the group added last is furthest left
+      for (const element of [canvasGroup, snapGroup]) {
+        addon.tab.appendToSharedSpace({ space: "paintEditorZoomControls", element, order: 2 });
+      }
 
       if (!hasRunOnce) {
         hasRunOnce = true;

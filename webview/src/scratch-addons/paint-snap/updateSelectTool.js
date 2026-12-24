@@ -1,7 +1,7 @@
 import createSnapPoints from "./genSnapPoints.js";
 import { loadModules, Modes, BitmapModes } from "./helpers.js";
 
-import { snapOn, threshold, guideColor } from "./state.js";
+import { snapsWhile, threshold, guideColor } from "./state.js";
 import { trackDrag, endDrag } from "./dragReplay.js";
 
 const getMoveTool = (tool) => {
@@ -97,7 +97,9 @@ export const updateSelectTool = (paper, tool) => {
 
   let removeGuides;
 
-  function onMouseDrag(event) {
+  // A drag of the selection, like scratch-paint's, that snaps only when `snapping` is on. scratch-paint's own drag
+  // always snaps the selection's center to the page center when they're close, even with snapping off.
+  function onMouseDrag(event, snapping = true) {
     const point = event.point;
     const actionBounds = getActionBounds(this.mode in BitmapModes);
 
@@ -139,7 +141,7 @@ export const updateSelectTool = (paper, tool) => {
 
     removeGuides();
 
-    if (!event.modifiers.shift && this.mode !== Modes.RESHAPE) {
+    if (snapping && !event.modifiers.shift && this.mode !== Modes.RESHAPE) {
       const paintLayer = getLayer("isPaintingLayer");
 
       const snapPoints = createSnapPoints(paper, selectionBounds, lib, paintLayer.children);
@@ -358,15 +360,9 @@ export const updateSelectTool = (paper, tool) => {
   }
 
   // Snap or not on every move of the mouse, so snapping can be turned on or off in the middle of a drag
-  const oldMouseDrag = moveTool.constructor.prototype.onMouseDrag;
   moveTool.constructor.prototype.onMouseDrag = function (event) {
     trackDrag(this, event);
-    if (snapOn) {
-      onMouseDrag.call(this, event);
-    } else {
-      removeGuides?.();
-      oldMouseDrag.call(this, event);
-    }
+    onMouseDrag.call(this, event, snapsWhile("moving"));
   };
 
   const oldMouseUp = moveTool.constructor.prototype.onMouseUp;

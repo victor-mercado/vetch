@@ -583,3 +583,340 @@ div[class*="font-dropdown_mod-context-menu_"] > * {
   background-color: rgba(255, 80, 80, 0.15);
   color: #ff6b6b;
 }
+
+/* --- Snap settings popup (SnapSettings.jsx), opened from the button next to the magnet --- */
+.vetch-modal.vetch-snap-settings {
+  width: min(28rem, calc(100vw - 2rem));
+}
+
+/* The settings scroll when the editor is short. The scroll bar is thin and sits in the popup's right padding, in a
+   space of its own, so it never covers the settings. */
+.vetch-snap-body {
+  overflow-y: auto;
+  margin-right: -0.625rem;
+  padding: 0.125rem 0.25rem 0.125rem 0;
+  scrollbar-gutter: stable;
+  /* VS Code's scroll bar colors would otherwise replace the styles below */
+  scrollbar-color: auto;
+  scrollbar-width: auto;
+}
+
+.vetch-snap-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.vetch-snap-body::-webkit-scrollbar-track,
+.vetch-snap-body::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.vetch-snap-body::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background-color: #4a4a4f;
+}
+
+.vetch-snap-body::-webkit-scrollbar-thumb:hover {
+  background-color: #6a6a70;
+}
+
+.vetch-snap-sections {
+  transition: opacity 0.15s;
+}
+
+/* With snapping off, the settings can still be changed, for when it is turned back on */
+.vetch-snap-sections-off {
+  opacity: 0.5;
+}
+
+.vetch-snap-section-title {
+  margin: 0.875rem 0 0.375rem;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: bold;
+}
+
+.vetch-snap-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.vetch-snap-group {
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem;
+  border: 1px solid #3c3c3c;
+  border-radius: 0.375rem;
+  background-color: #1e1e1e;
+}
+
+.vetch-snap-group-title {
+  padding: 0.25rem 0.5rem 0.125rem;
+  color: #8f94a6;
+  font-size: 0.65rem;
+  font-weight: bold;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.vetch-snap-master {
+  margin-bottom: 0.25rem;
+}
+
+/* A setting with a switch: the whole row can be clicked */
+.vetch-snap-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  border: none;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: #cccccc;
+  font-family: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vetch-snap-option:hover {
+  background-color: #2d2d30;
+  color: #ffffff;
+}
+
+.vetch-snap-option-label,
+.vetch-snap-row-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vetch-snap-option-hint {
+  margin-top: 0.1rem;
+  color: #8f94a6;
+  font-size: 0.65rem;
+}
+
+.vetch-switch {
+  position: relative;
+  flex: none;
+  width: 1.75rem;
+  height: 1rem;
+  border-radius: 0.5rem;
+  background-color: #4a4a4f;
+  transition: background-color 0.15s;
+}
+
+.vetch-switch::after {
+  content: "";
+  position: absolute;
+  top: 0.125rem;
+  left: 0.125rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background-color: #cccccc;
+  transition: transform 0.15s, background-color 0.15s;
+}
+
+.vetch-snap-option[aria-checked="true"] .vetch-switch {
+  background-color: #C000E0;
+}
+
+.vetch-snap-option[aria-checked="true"] .vetch-switch::after {
+  background-color: #ffffff;
+  transform: translateX(0.75rem);
+}
+
+/* A setting with its own controls on the right (the distance and the guide color) */
+.vetch-snap-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.25rem 0;
+  font-size: 0.8rem;
+}
+
+.vetch-stepper {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid #3c3c3c;
+  border-radius: 0.375rem;
+  background-color: #1e1e1e;
+}
+
+.vetch-stepper button {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: none;
+  background: transparent;
+  color: #cccccc;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.vetch-stepper button:hover:not(:disabled) {
+  background-color: #2d2d30;
+  color: #ffffff;
+}
+
+.vetch-stepper button:disabled {
+  color: #555555;
+  cursor: default;
+}
+
+.vetch-stepper input {
+  width: 2.5rem;
+  border: none;
+  border-right: 1px solid #3c3c3c;
+  border-left: 1px solid #3c3c3c;
+  background: transparent;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.8rem;
+  text-align: center;
+  outline: none;
+}
+
+.vetch-stepper input:focus {
+  background-color: #2d2d30;
+}
+
+.vetch-snap-colors {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.vetch-snap-color {
+  position: relative;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #3c3c3c;
+  cursor: pointer;
+}
+
+.vetch-snap-color[aria-pressed="true"],
+.vetch-snap-color-active {
+  border-color: #252526;
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+/* The last swatch opens the color picker for any other color */
+.vetch-snap-color-custom {
+  overflow: hidden;
+  background: conic-gradient(#ff4d4d, #ffd84d, #4dff88, #4dd2ff, #9d4dff, #ff4dd2, #ff4d4d);
+}
+
+.vetch-snap-color-custom input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.vetch-modal-button-secondary {
+  padding: 0.5rem 0.875rem;
+  border: 1px solid #3c3c3c;
+  border-radius: 5px;
+  background: transparent;
+  color: #cccccc;
+  font-family: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.vetch-modal-button-secondary:hover {
+  background-color: #2d2d30;
+  color: #ffffff;
+}
+
+.vetch-snap-option:focus-visible,
+.vetch-snap-color:focus-visible,
+.vetch-snap-color-custom:focus-within,
+.vetch-stepper button:focus-visible,
+.vetch-modal-button-secondary:focus-visible {
+  outline: 2px solid #DC00FF;
+  outline-offset: 1px;
+}
+
+/* --- The bar under the canvas (view-fields.jsx) ---
+   Left: Optimize, Rasterize, and the view center fields. Right: the snapping buttons, the
+   camera and canvas background buttons, the zoom field and the zoom buttons. Its two sides keep their size, so
+   view-fields.jsx can tell when they don't fit: then the buttons on the left show only their icons, and if that's
+   still too wide the view center fields are hidden. */
+[class*="paint-editor_canvas-controls_"] > [class*="paint-editor_canvas-controls-start_"],
+[class*="paint-editor_canvas-controls_"] > [class*="paint-editor_zoom-controls_"] {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.vetch-controls-condensed [class*="paint-editor_bitmap-button_"] [class*="paint-editor_button-text_"] {
+  display: none;
+}
+
+/* With only their icons, the buttons are squares of the same size (their icons aren't) */
+.vetch-controls-condensed [class*="paint-editor_bitmap-button_"] {
+  box-sizing: border-box;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  align-items: center;
+}
+
+.vetch-controls-condensed [class*="paint-editor_bitmap-button_"] [class*="paint-editor_bitmap-button-icon_"] {
+  margin: 0;
+}
+
+.vetch-controls-no-center .vetch-view-center {
+  display: none;
+}
+
+.vetch-view-center,
+.vetch-zoom-field {
+  display: flex;
+  align-items: center;
+}
+
+.vetch-view-center {
+  gap: 0.375rem;
+  margin-left: 0.25rem;
+}
+
+/* Like the zoom buttons' group, so the gaps on the right stay even */
+.vetch-zoom-field {
+  padding: 0 0.25rem;
+}
+
+.vetch-view-field-label {
+  color: #8f94a6;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 0.75rem;
+  font-weight: bold;
+  user-select: none;
+}
+
+/* The fields widen to fit long numbers, like a zoom of 15,000,000,000% */
+.vetch-view-center input[class*="input_input-form_"],
+.vetch-zoom-field input[class*="input_input-form_"] {
+  field-sizing: content;
+  width: auto;
+  min-width: 3.5rem;
+  max-width: 12rem;
+  padding: 0 0.5rem;
+  text-align: center;
+}
+
+.vetch-zoom-field input[class*="input_input-form_"] {
+  min-width: 4rem;
+}

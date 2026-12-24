@@ -12,7 +12,7 @@ const PIXELS_PER_UNIT = 4;
 const MAX_IMAGE_SIZE = 8192;
 
 /**
- * Rasterize to Bitmap: replace the selected shapes (or everything, if nothing is selected) with an image
+ * Rasterize: replace the selected shapes (or everything, if nothing is selected) with an image
  * of them, in the same place and stacking position.
  */
 export function rasterizeItems(setSelectedItems, onUpdateImage) {

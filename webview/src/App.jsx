@@ -13,10 +13,12 @@ window.paper = paper;
 // 2. The Bypass: Reach directly into the package's internal files to grab the reducer
 import paintReducer from 'scratch-paint/src/reducers/scratch-paint-reducer';
 import { updateViewBounds } from 'scratch-paint/src/reducers/view-bounds';
-import { CENTER, resizeCrosshair, setWorkspaceBounds } from 'scratch-paint/src/helper/view';
+import { CENTER, INNERMOST_ZOOM_LEVEL, OUTERMOST_ZOOM_LEVEL, resizeCrosshair, setWorkspaceBounds } from 'scratch-paint/src/helper/view';
 import { getEditorState, applyEditorState } from './editor-state.js';
 import { setImportedFonts } from 'scratch-paint/src/lib/custom-fonts.js';
 import FontManager from './FontManager.jsx';
+import SnapSettings from './SnapSettings.jsx';
+import { isCameraLinked, subscribeToCameraLink, getOwnCamera, setOwnCamera } from './camera-link.js';
 
 // Share the editor state (tool, colors, sizes) with the other open Vetch editors whenever it changes.
 // Sharing starts once this editor has received the shared state, so its defaults never overwrite it.
@@ -71,15 +73,18 @@ const applySharedEditorState = (editorState) => {
 applySharedEditorState(window.vetchSettings?.editorState);
 
 // Camera: start where the last active Vetch editor left it (or centered on the artboard), and remember it
-// as the user pans and zooms so the next editor that loads starts in the same place
+// as the user pans and zooms so the next editor that loads starts in the same place. With the camera button
+// off (see camera-link.js), this editor keeps a camera of its own instead.
 let cameraRestored = false;
 let lastSavedCamera = null;
+let lastOwnCamera = null;
 
 const restoreCamera = (camera) => {
   if (cameraRestored || !paper.view) return;
   cameraRestored = true;
   const isValid = camera && [camera.zoom, camera.x, camera.y].every(Number.isFinite) && camera.zoom > 0;
-  paper.view.zoom = isValid ? camera.zoom : 0.5;
+  // Within the zoom limits, for a camera saved before they changed
+  paper.view.zoom = isValid ? Math.min(INNERMOST_ZOOM_LEVEL, Math.max(OUTERMOST_ZOOM_LEVEL, camera.zoom)) : 0.5;
   paper.view.center = isValid ? new paper.Point(camera.x, camera.y) : CENTER;
   resizeCrosshair();
   setWorkspaceBounds();
@@ -90,10 +95,22 @@ const saveCamera = () => {
   if (!window.vscode || !paper.view || !cameraRestored) return;
   const camera = { zoom: paper.view.zoom, x: paper.view.center.x, y: paper.view.center.y };
   const json = JSON.stringify(camera);
-  if (json === lastSavedCamera) return;
+  if (json !== lastOwnCamera) {
+    lastOwnCamera = json;
+    setOwnCamera(camera);
+  }
+  if (!isCameraLinked() || json === lastSavedCamera) return;
   lastSavedCamera = json;
   window.vscode.postMessage({ type: 'saveSetting', setting: 'camera', value: camera });
 };
+
+// Linking the camera again makes this editor's camera the one the next editor starts with
+subscribeToCameraLink(linked => {
+  if (linked) {
+    lastSavedCamera = null;
+    saveCamera();
+  }
+});
 
 // Settings shared by every Vetch editor, sent by the extension when this editor loads and whenever
 // another editor changes them
@@ -101,7 +118,7 @@ const applySettings = (settings) => {
   window.vetchSettings = { ...window.vetchSettings, ...settings };
   if (settings.editorState) applySharedEditorState(settings.editorState);
   editorStateSync.ready = true;
-  if ('camera' in settings) restoreCamera(settings.camera);
+  if ('camera' in settings) restoreCamera(isCameraLinked() ? settings.camera : getOwnCamera() || settings.camera);
   // Lets the addons pick up shared settings like snapping and the canvas background
   window.dispatchEvent(new CustomEvent('vetch-settings', { detail: settings }));
 };
@@ -250,6 +267,8 @@ function App() {
       const dx = (lastX - e.clientX) / paper.view.zoom;
       const dy = (lastY - e.clientY) / paper.view.zoom;
       paper.view.scrollBy(new paper.Point(dx, dy));
+      // Keeps the view center fields under the canvas up to date
+      rawStore.dispatch(updateViewBounds(paper.view.matrix));
       lastX = e.clientX;
       lastY = e.clientY;
       e.preventDefault();
@@ -364,6 +383,7 @@ function App() {
         />
       </div>
       <FontManager />
+      <SnapSettings />
     </Provider>
   );
 }
