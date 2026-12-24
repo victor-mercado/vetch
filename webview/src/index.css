@@ -865,6 +865,12 @@ div[class*="font-dropdown_mod-context-menu_"] > * {
   display: none;
 }
 
+/* Gradients don't apply to images, so they're off while an image is selected (see patch.js) */
+.vetch-gradient-disabled {
+  opacity: 0.25;
+  pointer-events: none;
+}
+
 /* With only their icons, the buttons are squares of the same size (their icons aren't) */
 .vetch-controls-condensed [class*="paint-editor_bitmap-button_"] {
   box-sizing: border-box;

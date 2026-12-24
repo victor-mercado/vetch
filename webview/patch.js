@@ -28,6 +28,7 @@ const fixedToolsIconsDir = path.join(basePath, 'components/fixed-tools/icons');
 const colorStyleReducerPath = path.join(basePath, 'lib/make-color-style-reducer.js');
 const fillStylePath = path.join(basePath, 'reducers/fill-style.js');
 const colorPickerContainerPath = path.join(basePath, 'containers/color-picker.jsx');
+const colorPickerComponentPath = path.join(basePath, 'components/color-picker/color-picker.jsx');
 const colorIndicatorPath = path.join(basePath, 'containers/color-indicator.jsx');
 const colorButtonPath = path.join(basePath, 'components/color-button/color-button.jsx');
 const colorsCssPath = path.join(basePath, 'css/colors.css');
@@ -52,6 +53,7 @@ const roundedRectComponentPath = path.join(basePath, 'components/rounded-rect-mo
 const roundedRectIconsDir = path.join(basePath, 'components/rounded-rect-mode');
 const fontDropdownContainerPath = path.join(basePath, 'containers/font-dropdown.jsx');
 const scrollableCanvasPath = path.join(basePath, 'containers/scrollable-canvas.jsx');
+const stylePathPath = path.join(basePath, 'helper/style-path.js');
 const vetchIconsDir = path.resolve(__dirname, 'src/icons');
 
 // Vetch theme colors
@@ -1556,7 +1558,39 @@ import {suspendImageTracePreview, resumeImageTracePreview} from '../helper/image
         ]
     ]);
 
-    // ── color-picker.jsx (container) ──
+    // ── color-picker.jsx (container and component) ──
+    // Gradients don't apply to images (see image-adjust.js), so the gradient buttons are off while one is selected
+    patchFile(colorPickerContainerPath, 'color-picker container (gradients off for images)', [
+        [
+            `import Modes from '../lib/modes';`,
+            `import Modes from '../lib/modes';
+import {isBitmap} from '../lib/format';`
+        ],
+        [
+            `                gradientType={this.props.gradientType}`,
+            `                gradientType={this.props.gradientType}
+                gradientsDisabled={this.props.gradientsDisabled}`
+        ],
+        [
+            `    colorIndex: state.scratchPaint.fillMode.colorIndex,
+    isEyeDropping: state.scratchPaint.color.eyeDropper.active,`,
+            `    colorIndex: state.scratchPaint.fillMode.colorIndex,
+    gradientsDisabled: !isBitmap(state.scratchPaint.format) && // pSVG
+        state.scratchPaint.selectedItems.some(item => item instanceof paper.Raster),
+    isEyeDropping: state.scratchPaint.color.eyeDropper.active,`
+        ]
+    ]);
+    patchFile(colorPickerComponentPath, 'color-picker component (gradients off for images)', [
+        ...[
+            ['HORIZONTAL', 'fillHorzGradientIcon', 'Horizontal'],
+            ['VERTICAL', 'fillVertGradientIcon', 'Vertical'],
+            ['RADIAL', 'fillRadialIcon', 'Radial']
+        ].map(([type, icon, name]) => [
+            new RegExp(`(\\[styles\\.inactiveGradient\\]:\\s*this\\.props\\.gradientType !== GradientTypes\\.${type},\\s*\\[styles\\.clickable\\]: true)(\\s*\\}\\)\\}\\s*draggable=\\{false\\}\\s*src=\\{${icon}\\}\\s*onClick=)\\{this\\.props\\.onChangeGradientType${name}\\}`),
+            `$1,\n                                        'vetch-gradient-disabled': this.props.gradientsDisabled$2{this.props.gradientsDisabled ? null : this.props.onChangeGradientType${name}}`
+        ])
+    ]);
+
     patchFile(colorPickerContainerPath, 'color-picker container', [
         // Expose the open picker so the HEX and opacity addons can set colors directly
         // (and keep the HSV sliders in sync) instead of faking an eyedropper pick
@@ -1688,6 +1722,24 @@ const ColorButtonComponent = props => (`
             this.setCursor(Cursors.GRABBING);
         }
     }`
+        ]
+    ]);
+
+    // ── style-path.js ──
+    // An image's fill changes its colors (see image-adjust.js); without one, the color picker shows the fill that
+    // leaves it as it is (color 0, saturation 50, brightness 50)
+    patchFile(stylePathPath, 'style-path.js', [
+        [
+            `import log from '../log/log';`,
+            `import log from '../log/log';
+import {IMAGE_NEUTRAL_FILL} from './image-adjust';`
+        ],
+        [
+            `        let itemFillColorString;
+        let itemFillColor2String;`,
+            `        // pSVG: An image without a fill shows the fill that leaves it as it is
+        let itemFillColorString = item instanceof paper.Raster && !bitmapMode ? IMAGE_NEUTRAL_FILL : undefined;
+        let itemFillColor2String;`
         ]
     ]);
 
@@ -1898,6 +1950,7 @@ import {cancelFloatingPaste, pasteFromButton, pasteFromKeyboard, registerPasteHo
         'vectorize-text.js': 'helper/vectorize-text.js', // Vectorize Text
         'custom-fonts.js': 'lib/custom-fonts.js', // Fonts imported into Vetch
         'clipboard-paste.js': 'helper/clipboard-paste.js', // Pasting and dropping images and SVGs
+        'image-adjust.js': 'helper/image-adjust.js', // Images' fill and outline
         'view-fields.jsx': 'components/paint-editor/view-fields.jsx', // View center and zoom fields
         'corner-radius.js': 'helper/corner-radius.js',
         'corner-radius-reducer.js': 'reducers/corner-radius.js',

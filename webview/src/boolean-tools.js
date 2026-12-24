@@ -29,6 +29,8 @@ function hasStroke(item) {
     if (item instanceof paper.Group) {
         return item.children.some(child => hasStroke(child));
     }
+    // An image's outline is drawn around its pixels (image-adjust.js); there's no path to expand
+    if (item instanceof paper.Raster) return false;
     return item.strokeColor &&
         item.strokeWidth > 0 &&
         item.strokeColor.alpha > 0;

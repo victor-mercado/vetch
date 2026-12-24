@@ -18,6 +18,7 @@
 import paper from '@scratch/paper';
 import {getSelectedRootItems, setItemSelection} from './selection';
 import {traceImage} from './image-trace';
+import {getAdjustedImage} from './image-adjust';
 import tracerSource from './image-trace.js?raw';
 
 // How dark the canvas gets while tracing
@@ -224,7 +225,7 @@ function whenIdle (current, callback) {
 }
 
 function showPreview (current, result) {
-    const preview = buildShapes(result, current.raster);
+    const preview = buildShapes(result, current.raster, current.pixels.pad);
     markAsHelper(preview, true);
     current.shown.remove();
     current.layer.addChild(preview);
@@ -233,8 +234,11 @@ function showPreview (current, result) {
     current.callbacks.onPreview(result);
 }
 
-/** A group of the traced shapes, placed exactly over the image (including any scaling, rotation or skew). */
-function buildShapes (result, raster) {
+/**
+ * A group of the traced shapes, placed exactly over the image (including any scaling, rotation or skew). pad: the
+ * room around the image that was traced too, for its outline, in image pixels.
+ */
+function buildShapes (result, raster, pad) {
     const items = result.shapes.map(({fill, d}) => {
         const item = paper.PathItem.create(d);
         item.fillColor = fill;
@@ -243,7 +247,7 @@ function buildShapes (result, raster) {
     });
     const group = new paper.Group({children: items, insert: false});
     // The shapes are in image pixels from the top left; the image's own coordinates are centered
-    group.translate(new paper.Point(-raster.width / 2, -raster.height / 2));
+    group.translate(new paper.Point((-raster.width / 2) - pad, (-raster.height / 2) - pad));
     group.transform(raster.matrix);
     return group;
 }
@@ -260,19 +264,25 @@ function markAsHelper (item, isHelper) {
     }
 }
 
-/** The image's pixels, scaled down to the resolution, and how much to scale the shapes back up by. */
+/**
+ * The image's pixels as it's shown (with its fill's colors and its outline; see image-adjust.js), scaled down to the
+ * resolution, how much to scale the shapes back up by, and the room around the image for its outline.
+ */
 function readPixels (raster, resolution) {
-    const fit = Math.min(1, resolution / Math.max(raster.width, raster.height));
-    const width = Math.max(1, Math.round(raster.width * fit));
-    const height = Math.max(1, Math.round(raster.height * fit));
+    const adjusted = getAdjustedImage(raster);
+    const source = adjusted ? adjusted.canvas : raster.canvas;
+    const pad = adjusted ? adjusted.pad : 0;
+    const fit = Math.min(1, resolution / Math.max(source.width, source.height));
+    const width = Math.max(1, Math.round(source.width * fit));
+    const height = Math.max(1, Math.round(source.height * fit));
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d', {willReadFrequently: true});
     context.imageSmoothingQuality = 'high';
-    context.drawImage(raster.canvas, 0, 0, width, height);
+    context.drawImage(source, 0, 0, width, height);
     const pixels = context.getImageData(0, 0, width, height);
-    return {image: {width, height, data: pixels.data}, scale: raster.width / width};
+    return {image: {width, height, data: pixels.data}, scale: source.width / width, pad};
 }
 
 // --- Tracing in a worker ---------------------------------------------------------------------------------

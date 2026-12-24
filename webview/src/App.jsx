@@ -14,6 +14,7 @@ window.paper = paper;
 import paintReducer from 'scratch-paint/src/reducers/scratch-paint-reducer';
 import { updateViewBounds } from 'scratch-paint/src/reducers/view-bounds';
 import { CENTER, INNERMOST_ZOOM_LEVEL, OUTERMOST_ZOOM_LEVEL, resizeCrosshair, setWorkspaceBounds } from 'scratch-paint/src/helper/view';
+import { addImageFilters } from 'scratch-paint/src/helper/image-adjust';
 import { getEditorState, applyEditorState } from './editor-state.js';
 import { setImportedFonts } from 'scratch-paint/src/lib/custom-fonts.js';
 import FontManager from './FontManager.jsx';
@@ -343,7 +344,8 @@ function App() {
 
   const handleUpdateImage = (isVector, image, centerX, centerY) => {
     if (vscode && isVector) {
-      let finalSVG = image;
+      // Images' fills and outlines, as filters (the editor exports while its images are still in place)
+      let finalSVG = addImageFilters(image);
 
       // Remove any old-format origin comments from the SVG content
       finalSVG = finalSVG.replace(/<!--\s*x="[^"]+"\s*y="[^"]+"\s*-->/g, '').trim();
