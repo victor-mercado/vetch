@@ -59,6 +59,44 @@ function optimizeSvg(svg: string): string {
     return optimize(svg.replace(ROTATION_CENTER, '').trim(), SVGO_CONFIG).data + rotationCenter;
 }
 
+// Image and SVG files dropped into an editor from VS Code's Explorer, which the editor can't read itself
+const DROPPABLE_TYPES: Record<string, string> = {
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    gif: 'image/gif',
+    webp: 'image/webp',
+    bmp: 'image/bmp',
+    ico: 'image/x-icon',
+    avif: 'image/avif',
+    svg: 'image/svg+xml'
+};
+const MAX_DROPPED_FILES = 20;
+const MAX_DROPPED_FILE_SIZE = 50 * 1024 * 1024;
+
+async function readDroppedFiles(uris: unknown): Promise<{ name: string; mime: string; data: string }[]> {
+    const files = [];
+    for (const value of Array.isArray(uris) ? uris.slice(0, MAX_DROPPED_FILES) : []) {
+        try {
+            const uri = vscode.Uri.parse(String(value), true);
+            const name = uri.path.split('/').pop() || '';
+            const mime = DROPPABLE_TYPES[(/\.([a-z0-9]+)$/i.exec(name)?.[1] || '').toLowerCase()];
+            if (!mime) {
+                continue;
+            }
+            if ((await vscode.workspace.fs.stat(uri)).size > MAX_DROPPED_FILE_SIZE) {
+                vscode.window.showWarningMessage(`Vetch didn't add ${name}: it's larger than 50 MB.`);
+                continue;
+            }
+            const data = await vscode.workspace.fs.readFile(uri);
+            files.push({ name, mime, data: Buffer.from(data).toString('base64') });
+        } catch (err) {
+            vscode.window.showErrorMessage(`Vetch couldn't read a dropped file: ${err instanceof Error ? err.message : err}`);
+        }
+    }
+    return files;
+}
+
 function formatSize(text: string): string {
     return `${(Buffer.byteLength(text, 'utf8') / 1024).toFixed(1)} KB`;
 }
@@ -228,6 +266,9 @@ class ScratchEditorProvider implements vscode.CustomTextEditorProvider {
                     webviewPanel.webview.postMessage(message);
                     return;
                 }
+                case 'readFiles':
+                    webviewPanel.webview.postMessage({ type: 'readFiles', id: e.id, files: await readDroppedFiles(e.uris) });
+                    return;
                 case 'optimize':
                     await queueDocumentChange(async () => {
                         const text = document.getText();

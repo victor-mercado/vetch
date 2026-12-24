@@ -590,7 +590,8 @@ import imageTraceReducer from './image-trace';`
     // ── keyboard-shortcuts-hoc.jsx ──
     // In VS Code, Cmd/Ctrl+V while a number field (e.g. the outline width) has focus pastes the Vetch
     // clipboard JSON into it as text, which the field reads as a tiny number like 8e-3003503...
-    // Paste shapes onto the canvas instead unless the clipboard actually holds a number.
+    // Paste onto the canvas instead unless the clipboard actually holds a number (clipboard-paste.js does the
+    // pasting; this switches to a select tool for it).
     // Also sets up the Blender-style G transform shortcuts (see transform-shortcuts.js).
     patchFile(keyboardShortcutsHocPath, 'keyboard-shortcuts-hoc.jsx', [
         [
@@ -627,15 +628,12 @@ import TransformShortcuts from '../helper/transform-shortcuts';`
             this.transformShortcuts.detach();
         }
         handleNumberInputPaste (event) {
-            // pSVG: Only let real numbers be pasted into number fields; anything else is a shape paste
+            // pSVG: Only let real numbers be pasted into number fields; anything else is pasted into the image
             const target = event.target;
             if (!(target instanceof HTMLInputElement) || target.type !== 'number') return;
             const text = event.clipboardData ? event.clipboardData.getData('text/plain') : '';
             if (/^\\s*[-+]?(\\d+\\.?\\d*|\\.\\d+)\\s*$/.test(text)) return;
-            event.preventDefault();
-            target.blur();
             this.changeToASelectMode();
-            this.props.onPasteFromClipboard();
         }`
         ]
     ]);
@@ -672,6 +670,18 @@ import TransformShortcuts from '../helper/transform-shortcuts';`
 
     // ── keyboard-shortcuts-hoc.jsx ──
     // Single-key tool shortcuts, only without modifier keys (Cmd/Ctrl combinations are handled above them)
+    patchFile(keyboardShortcutsHocPath, 'keyboard-shortcuts-hoc.jsx (paste)', [
+        // Ctrl+V: what's pasted from outside follows the cursor until a click places it (clipboard-paste.js)
+        [
+            `                } else if (event.key === 'v') {
+                    this.changeToASelectMode();
+                    this.props.onPasteFromClipboard();`,
+            `                } else if (event.key === 'v') {
+                    this.changeToASelectMode();
+                    this.props.onPasteFromClipboard({fromKeyboard: true}); // pSVG`
+        ]
+    ]);
+
     patchFile(keyboardShortcutsHocPath, 'keyboard-shortcuts-hoc.jsx (tool shortcuts)', [
         [
             `const KeyboardShortcutsHOC = function (WrappedComponent) {`,
@@ -1682,7 +1692,7 @@ const ColorButtonComponent = props => (`
     ]);
 
     // ── copy-paste-hoc.jsx ──
-    // Write to system clipboard on copy, read from system clipboard on paste
+    // Write to the system clipboard on copy, so shapes can be pasted in other Vetch editors
     patchFile(copyPasteHocPath, 'copy-paste-hoc.jsx', [
         [
             '            this.props.setClipboardItems(clipboardItems);',
@@ -1701,41 +1711,95 @@ const ColorButtonComponent = props => (`
                 // Ignore clipboard errors
             }`
         ],
+        // Paste from the system clipboard: shapes copied in any Vetch editor, or images and SVGs from elsewhere, and
+        // drop image and SVG files in (see clipboard-paste.js)
         [
-            `        handlePaste () {
-            clearSelection(this.props.clearSelectedItems);
-
-            if (this.props.clipboardItems.length === 0) return;`,
-            `        handlePaste () {
-            clearSelection(this.props.clearSelectedItems);
-
-            // pSVG: Try reading from system clipboard first for cross-tab paste
-            if (navigator.clipboard && navigator.clipboard.readText) {
-                navigator.clipboard.readText().then(text => {
-                    try {
-                        const data = JSON.parse(text);
-                        if (data && data.type === 'vetch-clipboard' && Array.isArray(data.items) && data.items.length > 0) {
-                            // Use system clipboard items
-                            this._doPaste(data.items);
-                            return;
-                        }
-                    } catch (e) {
-                        // Not valid vetch clipboard data, fall through
-                    }
-                    // Fall back to Redux clipboard
-                    this._doPaste(this.props.clipboardItems);
-                }).catch(() => {
-                    // Clipboard read failed, use Redux clipboard
-                    this._doPaste(this.props.clipboardItems);
-                });
-                return;
-            }
-
-            if (this.props.clipboardItems.length === 0) return;`
+            `import {incrementPasteOffset, setClipboardItems} from '../reducers/clipboard';`,
+            `import {incrementPasteOffset, setClipboardItems} from '../reducers/clipboard';
+import {changeMode} from '../reducers/modes';
+import {cancelFloatingPaste, pasteFromButton, pasteFromKeyboard, registerPasteHooks} from '../helper/clipboard-paste';`
         ],
         [
-            `        render () {`,
-            `        _doPaste (clipboardItems) {
+            `        handlePaste () {
+            clearSelection(this.props.clearSelectedItems);
+
+            if (this.props.clipboardItems.length === 0) return;
+
+            let items = [];
+            for (let i = 0; i < this.props.clipboardItems.length; i++) {
+                const item = paper.Base.importJSON(this.props.clipboardItems[i]);
+                if (item) {
+                    items.push(item);
+                }
+            }
+            if (!items.length) return;
+            // If pasting a group or non-raster to bitmap, rasterize first
+            if (isBitmap(this.props.format) && !(items.length === 1 && items[0] instanceof paper.Raster)) {
+                const group = new paper.Group(items);
+                items = [group.rasterize()];
+                group.remove();
+            }
+            for (const item of items) {
+                const placedItem = paper.project.getActiveLayer().addChild(item);
+                placedItem.selected = true;
+                placedItem.position.x += 10 * this.props.pasteOffset;
+                placedItem.position.y += 10 * this.props.pasteOffset;
+            }
+            this.props.incrementPasteOffset();
+            this.props.setSelectedItems(this.props.format);
+            this.props.onUpdateImage();
+        }
+        render () {`,
+            `        componentDidMount () {
+            // pSVG: Pasting and dropping (see clipboard-paste.js)
+            this.unregisterPaste = registerPasteHooks({
+                getClipboardItems: () => this.props.clipboardItems,
+                pasteVetchItems: items => {
+                    clearSelection(this.props.clearSelectedItems);
+                    this._doPaste(items);
+                },
+                prepareForFormat: items => {
+                    // In bitmap mode, one image
+                    if (isBitmap(this.props.format) && !(items.length === 1 && items[0] instanceof paper.Raster)) {
+                        const group = new paper.Group({children: items, insert: false});
+                        return [group.rasterize(undefined, false)];
+                    }
+                    return items;
+                },
+                selectMode: () => {
+                    if (isBitmap(this.props.format)) {
+                        if (this.props.mode !== Modes.BIT_SELECT) this.props.vetchChangeMode(Modes.BIT_SELECT);
+                    } else if (this.props.mode !== Modes.SELECT && this.props.mode !== Modes.RESHAPE) {
+                        this.props.vetchChangeMode(Modes.SELECT);
+                    }
+                },
+                clearSelection: () => clearSelection(this.props.clearSelectedItems),
+                onPlaced: () => {
+                    this.props.setSelectedItems(this.props.format);
+                    this.props.onUpdateImage();
+                }
+            });
+        }
+        componentDidUpdate (prevProps) {
+            // pSVG: Changing to a drawing tool drops what's following the cursor after Ctrl+V
+            if (this.props.mode !== prevProps.mode &&
+                ![Modes.SELECT, Modes.RESHAPE, Modes.BIT_SELECT].includes(this.props.mode)) {
+                cancelFloatingPaste();
+            }
+        }
+        componentWillUnmount () {
+            this.unregisterPaste();
+        }
+        handlePaste (options) {
+            // pSVG: Ctrl+V waits for the browser's paste event, which carries the clipboard; the Paste button asks
+            // for one
+            if (options && options.fromKeyboard) {
+                pasteFromKeyboard();
+            } else {
+                pasteFromButton();
+            }
+        }
+        _doPaste (clipboardItems) {
             if (!clipboardItems || clipboardItems.length === 0) return;
 
             let items = [];
@@ -1761,6 +1825,24 @@ const ColorButtonComponent = props => (`
             this.props.onUpdateImage();
         }
         render () {`
+        ],
+        [
+            `                'setClipboardItems',
+                'setSelectedItems']);`,
+            `                'setClipboardItems',
+                'setSelectedItems',
+                'vetchChangeMode']);`
+        ],
+        [
+            `        clearSelectedItems: () => {
+            dispatch(clearSelectedItems());
+        },`,
+            `        clearSelectedItems: () => {
+            dispatch(clearSelectedItems());
+        },
+        vetchChangeMode: mode => {
+            dispatch(changeMode(mode));
+        },`
         ]
     ]);
 
@@ -1815,6 +1897,7 @@ const ColorButtonComponent = props => (`
         'image-trace-tools.jsx': 'components/mode-tools/image-trace-tools.jsx', // Trace to Vector: the top bar
         'vectorize-text.js': 'helper/vectorize-text.js', // Vectorize Text
         'custom-fonts.js': 'lib/custom-fonts.js', // Fonts imported into Vetch
+        'clipboard-paste.js': 'helper/clipboard-paste.js', // Pasting and dropping images and SVGs
         'view-fields.jsx': 'components/paint-editor/view-fields.jsx', // View center and zoom fields
         'corner-radius.js': 'helper/corner-radius.js',
         'corner-radius-reducer.js': 'reducers/corner-radius.js',
